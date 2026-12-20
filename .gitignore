@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.local
+PROMPT.md
+prompts/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
