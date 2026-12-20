@@ -6,7 +6,7 @@
 
 > **Fikrini terminalde anlat → GitHub/npm üzerinden doğrulanmış teknolojileri klavyeyle seç → Çoklu-YZ (Multi-AI) prompt paketini tek tuşla al.**
 
-**PromptForge (`pf`)**, yapay zeka ile uygulama geliştirmek isteyenler için tasarlanmış, **Herdr** tarzı tek satırla kurulabilen etkileşimli bir **Terminal (CLI / TUI)** uygulamasıdır. Ham fikirleri yapılandırılmış mühendislik prompt'larına dönüştürür, AI'ın uydurduğu (halüsinasyon) paketleri **canlı npm & GitHub API doğrulamasıyla** eler ve geliştirme aşamalarına göre **hangi aşamada hangi yapay zekanın kullanılacağını** öneren ayrı prompt paketleri üretir.
+**PromptForge (`pf`)**, yapay zeka ile uygulama geliştirmek isteyenler için tasarlanmış, tek satırla kurulabilen etkileşimli bir **Terminal (CLI / TUI)** uygulamasıdır. Ham fikirleri yapılandırılmış mühendislik prompt'larına dönüştürür, AI'ın uydurduğu (halüsinasyon) paketleri **canlı npm & GitHub API doğrulamasıyla** eler ve geliştirme aşamalarına göre **hangi aşamada hangi yapay zekanın kullanılacağını** öneren ayrı prompt paketleri üretir.
 
 ---
 
@@ -56,7 +56,7 @@ Adım 3/4 — Teknoloji ve Eklentileri Seç (9 seçili)                     1/16
 
 ## 🚀 GitHub'dan Tek Satır Kurulum
 
-### Windows (PowerShell — Herdr Tarzı)
+### Windows (PowerShell)
 ```powershell
 irm https://raw.githubusercontent.com/Emiryorukks1/promptforge/main/install.ps1 | iex
 ```

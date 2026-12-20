@@ -30,7 +30,7 @@ const program = new Command();
 program
   .name('pf')
   .description(
-    'PromptForge CLI — Uygulama fikirlerini analiz eden, GitHub/npm paketlerini doğrulayan ve Çoklu-YZ prompt paketleri üreten Herdr tarzı TUI aracı.'
+    'PromptForge CLI — Uygulama fikirlerini analiz eden, GitHub/npm paketlerini doğrulayan ve Çoklu-YZ prompt paketleri üreten etkileşimli terminal (TUI) aracı.'
   )
   .version('0.1.0')
   .argument('[idea...]', 'Uygulama fikriniz (boş bırakılırsa etkileşimli ekran açılır)')

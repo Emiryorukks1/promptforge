@@ -125,7 +125,7 @@ export const App: React.FC<AppProps> = ({
 
   return (
     <Box flexDirection="column" padding={1} gap={1}>
-      {/* Top Herdr-style Header Bar */}
+      {/* Top Status Header Bar */}
       <Box
         borderStyle="double"
         borderColor="cyan"

@@ -1,7 +1,7 @@
 {
   "name": "promptforge-cli",
   "version": "0.1.0",
-  "description": "Herdr-style interactive CLI/TUI that analyzes app ideas, verifies GitHub/npm libraries, and generates Multi-AI stage-by-stage prompt playbooks.",
+  "description": "Interactive CLI/TUI that analyzes app ideas, verifies GitHub/npm libraries, and generates Multi-AI stage-by-stage prompt playbooks.",
   "type": "module",
   "bin": {
     "promptforge": "./dist/cli.js",

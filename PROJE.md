@@ -1,6 +1,6 @@
 # 🔨 PromptForge CLI (`pf`)
 
-> **Herdr tarzı, GitHub'dan tek komutla kurulan etkileşimli terminal (CLI / TUI) uygulaması.**
+> **GitHub'dan tek komutla kurulan etkileşimli terminal (CLI / TUI) uygulaması.**
 > Fikrini terminalde anlat → Doğrulanmış dil, framework ve kütüphaneleri klavyeyle seç → Hedef AI aracına hazır prompt'u ve kurulum komutlarını tek tuşla al.
 
 ---
@@ -22,7 +22,7 @@
 
 ## 💡 Proje Nedir?
 
-**PromptForge (`pf`)**, tıpkı **Herdr** (`herdrdev/herdr`) gibi doğrudan terminalde çalışan ve GitHub/npm üzerinden tek komutla bilgisayara kurulan açık kaynaklı bir geliştirici aracıdır:
+**PromptForge (`pf`)**, doğrudan terminalde çalışan ve GitHub/npm üzerinden tek komutla bilgisayara kurulan açık kaynaklı bir geliştirici aracıdır:
 
 1. Kullanıcının yazdığı uygulama fikrini analiz eder ve eksik noktalar için **kısa netleştirici sorular** sorar.
 2. Uygun **platform, dil, framework, veritabanı ve açık kaynak eklentileri** çift panelli bir terminal arayüzünde sunar.
@@ -34,9 +34,9 @@
 ## 🖥️ Neden Terminal (CLI / TUI) Uygulaması?
 
 - **Geliştiricinin doğal ortamı:** Kodu yazacağın klasörde terminali açıp `pf` yazarsın, çıkan `PROMPT.md` doğrudan proje klasörüne kaydedilir.
-- **Herdr gibi tek komutla kurulum:** Sunucu masrafı yoktur; herkes GitHub veya `npx` üzerinden tek satırla kurup deneyebilir.
-- **Ajanlarla doğrudan uyum (`pf --skill`):** Tıpkı `herdr --skill` gibi, AI kodlama ajanları bu aracı komut satırından çağırabilir.
-- **CV'de fark yaratır:** Klasik CRUD web siteleri yerine, **Claude Code / Gemini CLI / Herdr** tarzı modern bir TUI (Ink + React) geliştirmek mühendislik açısından çok daha çarpıcıdır.
+- **Tek komutla kurulum:** Sunucu masrafı yoktur; herkes GitHub veya `npx` üzerinden tek satırla kurup deneyebilir.
+- **Ajanlarla doğrudan uyum (`pf --skill`):** AI kodlama ajanları bu aracı komut satırından doğrudan çağırabilir.
+- **CV'de fark yaratır:** Klasik CRUD web siteleri yerine, modern bir çift panelli TUI (Ink + React) geliştirmek mühendislik açısından çok daha çarpıcıdır.
 
 ---
 
@@ -78,7 +78,7 @@ flowchart LR
 Proje GitHub hesabına yüklendikten sonra **hiçbir npm hesabı bile gerekmeden doğrudan GitHub üzerinden 3 farklı yolla** herkesin bilgisayarına kurulabilecek:
 
 ```powershell
-# Yöntem 1: Windows PowerShell (Herdr tarzı tek satır kurulum - GitHub Release'ten indirir ve PATH'e ekler)
+# Yöntem 1: Windows PowerShell (Tek satır kurulum - GitHub Release'ten indirir ve PATH'e ekler)
 irm https://raw.githubusercontent.com/Emiryorukks1/promptforge/main/install.ps1 | iex
 
 # Yöntem 2: Doğrudan GitHub reposundan global kurulum (npm ile)
@@ -89,7 +89,7 @@ npx github:Emiryorukks1/promptforge
 ```
 
 ```bash
-# macOS / Linux (Herdr tarzı tek satır kurulum)
+# macOS / Linux (Tek satır kurulum)
 curl -fsSL https://raw.githubusercontent.com/Emiryorukks1/promptforge/main/install.sh | sh
 ```
 
@@ -200,7 +200,7 @@ AIPROMPT/
 |---|---|---|
 | **Faz 1** | CLI altyapısı (`commander`), çekirdek şema, GitHub/npm doğrulama, çift panelli Ink TUI ve Demo modu | Terminalde çalışan `pf` aracı |
 | **Faz 2** | Gemini API ve yerel Ollama entegrasyonu + `pf config` | Gerçek AI analizi ve prompt üretimi |
-| **Faz 3** | `pf --skill` desteği, `install.ps1` / `install.sh` tek satır kurulum betikleri, Vitest testleri ve GitHub Actions | Herdr tarzı kurulabilir açık kaynak paket |
+| **Faz 3** | `pf --skill` desteği, `install.ps1` / `install.sh` tek satır kurulum betikleri, Vitest testleri ve GitHub Actions | Tek komutla kurulabilir açık kaynak paket |
 | **Faz 4** | GitHub Release ve `npmjs.com` yayını (`npx promptforge`) + ekran kaydı GIF'li `README.md` | CV'ye eklenmeye hazır bitmiş ürün |
 
 ---

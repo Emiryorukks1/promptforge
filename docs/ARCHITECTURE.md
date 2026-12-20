@@ -50,7 +50,7 @@ Each file includes a handoff context block referencing the prior stage's deliver
 
 ## 5. Distribution Strategy (Zero-Friction GitHub Install)
 
-To mirror the developer ergonomics of tools like **Herdr**, PromptForge supports three GitHub-native install paths without requiring an npmjs account:
+PromptForge supports three frictionless GitHub-native install paths without requiring an npmjs account:
 - `install.ps1` / `install.sh` downloading prebuilt release bundles published automatically by `.github/workflows/release.yml`.
 - Direct GitHub npm installation (`npm install -g github:Emiryorukks1/promptforge`) enabled via the `"prepare": "npm run build"` hook.
 - Agent discoverability via `pf --skill`, emitting a `SKILL.md` specification so coding agents can invoke `pf verify`, `pf compare`, and `pf scan` programmatically with `--json`.
