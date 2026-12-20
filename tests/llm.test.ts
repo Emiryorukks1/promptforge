@@ -3,6 +3,7 @@ import {
   analyzeIdea,
   extractJsonFromText,
   generatePromptOutput,
+  refinePromptOutput,
 } from '../src/core/llm.js';
 import { AnalysisResultSchema } from '../src/core/schema.js';
 
@@ -50,6 +51,8 @@ describe('LLM pipeline & JSON parsing', () => {
     expect(multi.mode).toBe('multi-ai');
     expect(multi.stages?.length).toBe(4);
     expect(multi.stages?.[0].recommendedAi).toBeTruthy();
+    expect(multi.stages?.[0].turkishSummary).toBeTruthy();
+    expect(multi.turkishSummary).toContain('Dahil edilenler');
     expect(multi.installCommands.length).toBeGreaterThan(0);
 
     const single = await generatePromptOutput(
@@ -68,5 +71,15 @@ describe('LLM pipeline & JSON parsing', () => {
 
     expect(single.mode).toBe('single');
     expect(single.masterPrompt).toContain('Cursor IDE');
+
+    const refined = await refinePromptOutput(
+      multi,
+      'Google ile giriş ve karanlık mod desteği ekle',
+      1,
+      { provider: 'demo', config: {} }
+    );
+
+    expect(refined.stages?.[1].prompt).toContain('Google ile giriş ve karanlık mod desteği ekle');
+    expect(refined.stages?.[0].prompt).toBe(multi.stages?.[0].prompt);
   });
 });

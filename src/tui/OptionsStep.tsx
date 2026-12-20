@@ -6,6 +6,7 @@ import {
   type OutputMode,
   type TargetTool,
 } from '../core/schema.js';
+import { CyberHudBar, SectionBanner } from './CyberTheme.js';
 
 const TARGET_TOOLS: TargetTool[] = [
   'antigravity',
@@ -80,67 +81,68 @@ export const OptionsStep: React.FC<OptionsStepProps> = ({
     }
   });
 
+  const langRowActive = outputMode === 'single' ? row === 2 : row === 1;
+
   return (
     <Box flexDirection="column" gap={1}>
-      <Box flexDirection="column">
-        <Text bold color="cyan">
-          Adım 3.5/4 — Çıktı Formatını Seç ({selectedCount} teknoloji seçildi)
-        </Text>
-        <Text dimColor>
-          Tek bir Master Prompt mu, yoksa her aşama için en uygun YZ&apos;yi öneren Çoklu-YZ Paketi mi üretilsin?
-        </Text>
-      </Box>
+      <SectionBanner
+        code="03.5"
+        title="ÇIKTI PROTOKOLÜNÜ SEÇ"
+        rightText={`${selectedCount} MODÜL ONAYLANDI`}
+      />
 
       <Box
         flexDirection="column"
         borderStyle="round"
-        borderColor="cyan"
+        borderColor="magentaBright"
         paddingX={2}
         paddingY={1}
         gap={1}
       >
         <Box flexDirection="column">
-          <Text color={row === 0 ? 'cyan' : undefined} bold={row === 0}>
-            {row === 0 ? '▸ ' : '  '}Çıktı Modu:{' '}
-            <Text color="green" bold>
+          <Text color={row === 0 ? 'cyanBright' : 'white'} bold={row === 0}>
+            {row === 0 ? '⚡▸ ' : '   '}Çıktı Modu:{' '}
+            <Text color="greenBright" bold>
               {outputMode === 'multi-ai'
                 ? '◀ Çoklu-YZ Aşama Aşama Paket (prompts/ — Önerilen) ▶'
                 : '◀ Tek Parça Master Prompt (PROMPT.md) ▶'}
             </Text>
           </Text>
           <Text dimColor>
-            {'    '}
+            {'     '}
             {outputMode === 'multi-ai'
-              ? 'Mimari, Arayüz, Backend ve Test aşamalarına ayrı promptlar + her aşama için önerilen YZ'
-              : 'Tek bir yapay zekaya baştan sona verilecek eksiksiz prompt'}
+              ? 'Mimari, Arayüz, Backend ve Test aşamalarına ayrı prompt + her aşama için önerilen YZ + Türkçe özet'
+              : 'Tek bir yapay zekaya baştan sona verilecek eksiksiz prompt + Türkçe özet'}
           </Text>
         </Box>
 
         {outputMode === 'single' && (
-          <Text color={row === 1 ? 'cyan' : undefined} bold={row === 1}>
-            {row === 1 ? '▸ ' : '  '}Hedef Araç:{' '}
-            <Text color="yellow" bold>
+          <Text color={row === 1 ? 'cyanBright' : 'white'} bold={row === 1}>
+            {row === 1 ? '⚡▸ ' : '   '}Hedef Araç:{' '}
+            <Text color="yellowBright" bold>
               ◀ {TARGET_TOOL_LABELS[targetTool]} ▶
             </Text>
           </Text>
         )}
 
-        <Text
-          color={(outputMode === 'single' ? row === 2 : row === 1) ? 'cyan' : undefined}
-          bold={outputMode === 'single' ? row === 2 : row === 1}
-        >
-          {(outputMode === 'single' ? row === 2 : row === 1) ? '▸ ' : '  '}Prompt Dili:{' '}
-          <Text color="magenta" bold>
+        <Text color={langRowActive ? 'cyanBright' : 'white'} bold={langRowActive}>
+          {langRowActive ? '⚡▸ ' : '   '}Prompt Dili:{' '}
+          <Text color="magentaBright" bold>
             {outputLang === 'en'
-              ? '◀ İngilizce (Kod kalitesi için önerilen) ▶'
-              : '◀ Türkçe ▶'}
+              ? '◀ İngilizce Prompt + Türkçe Özet Kartı (Önerilen) ▶'
+              : '◀ Tamamen Türkçe ▶'}
           </Text>
         </Text>
       </Box>
 
-      <Text dimColor>
-        ↑/↓ Satır Değiştir • ←/→ veya Space Seçeneği Değiştir • Enter Prompt Üret • Esc Geri
-      </Text>
+      <CyberHudBar
+        items={[
+          { keys: '↑/↓', label: 'Satır', accent: 'cyanBright' },
+          { keys: '←/→ / Space', label: 'Değiştir', accent: 'yellowBright' },
+          { keys: 'Enter', label: 'Prompt Üret', accent: 'greenBright' },
+          { keys: 'Esc', label: 'Geri', accent: 'gray' },
+        ]}
+      />
     </Box>
   );
 };

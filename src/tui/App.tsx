@@ -11,7 +11,9 @@ import type {
   Suggestion,
   TargetTool,
 } from '../core/schema.js';
+import { Header, type WizardPhase } from './Header.js';
 import { IdeaStep } from './IdeaStep.js';
+import { LoadingView } from './LoadingView.js';
 import { OptionsStep } from './OptionsStep.js';
 import { QuestionsStep } from './QuestionsStep.js';
 import { ResultStep } from './ResultStep.js';
@@ -35,11 +37,12 @@ interface AppProps {
   skipVerify?: boolean;
 }
 
-const PROVIDER_BADGE: Record<ProviderType, { label: string; color: string }> = {
-  gemini: { label: 'Gemini API', color: 'green' },
-  ollama: { label: 'Ollama Yerel', color: 'magenta' },
-  demo: { label: 'Demo Modu', color: 'yellow' },
-};
+function stepToPhase(step: Step): WizardPhase {
+  if (step === 'idea' || step === 'analyzing') return 1;
+  if (step === 'questions') return 2;
+  if (step === 'selection' || step === 'options' || step === 'generating') return 3;
+  return 4;
+}
 
 export const App: React.FC<AppProps> = ({
   initialIdea,
@@ -55,17 +58,6 @@ export const App: React.FC<AppProps> = ({
   const [selectedSuggestions, setSelectedSuggestions] = useState<Suggestion[]>([]);
   const [output, setOutput] = useState<GeneratedOutput | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [spinnerTick, setSpinnerTick] = useState(0);
-
-  const spinnerFrames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-
-  useEffect(() => {
-    if (step !== 'analyzing' && step !== 'generating') return;
-    const timer = setInterval(() => {
-      setSpinnerTick((t) => (t + 1) % spinnerFrames.length);
-    }, 80);
-    return () => clearInterval(timer);
-  }, [step]);
 
   const runAnalysis = async (ideaText: string) => {
     setIdea(ideaText);
@@ -121,39 +113,24 @@ export const App: React.FC<AppProps> = ({
     }
   };
 
-  const badge = PROVIDER_BADGE[provider];
-
   return (
     <Box flexDirection="column" padding={1} gap={1}>
-      {/* Top Status Header Bar */}
-      <Box
-        borderStyle="double"
-        borderColor="cyan"
-        paddingX={2}
-        justifyContent="space-between"
-      >
-        <Text bold color="cyan">
-          🔨 PromptForge CLI v0.1.0
-        </Text>
-        <Box gap={2}>
-          <Text color={badge.color} bold>
-            [{badge.label}]
-          </Text>
-          <Text dimColor>pf</Text>
-        </Box>
-      </Box>
+      <Header phase={stepToPhase(step)} provider={provider} />
 
       {step === 'idea' && (
         <IdeaStep initialIdea={idea} onSubmit={(val) => void runAnalysis(val)} />
       )}
 
       {step === 'analyzing' && (
-        <Box flexDirection="column" gap={1} paddingY={1}>
-          <Text color="cyan" bold>
-            {spinnerFrames[spinnerTick]} Fikrin analiz ediliyor ve kütüphaneler GitHub/npm üzerinden doğrulanıyor...
-          </Text>
-          <Text dimColor>Fikir: &quot;{idea}&quot;</Text>
-        </Box>
+        <LoadingView
+          title="Fikrin analiz ediliyor ve açık kaynak ekosistem taranıyor..."
+          subtitle={`Fikir: "${idea}"`}
+          stages={[
+            'Fikrin teknik gereksinimleri ve sorular çıkarılıyor',
+            "GitHub Search API'den fikrine uygun açık kaynak repolar aranıyor",
+            'npm & GitHub üzerinden paketlerin güncelliği ve yıldızları doğrulanıyor',
+          ]}
+        />
       )}
 
       {step === 'questions' && analysis && (
@@ -194,14 +171,25 @@ export const App: React.FC<AppProps> = ({
       )}
 
       {step === 'generating' && (
-        <Box flexDirection="column" gap={1} paddingY={1}>
-          <Text color="green" bold>
-            {spinnerFrames[spinnerTick]} Seçtiğin {selectedSuggestions.length} teknolojiye göre optimize prompt ve kurulum dosyaları hazırlanıyor...
-          </Text>
-        </Box>
+        <LoadingView
+          title={`Seçtiğin ${selectedSuggestions.length} teknoloji & repo ile prompt paketi üretiliyor...`}
+          stages={[
+            'Onaylı teknoloji yığını ve GitHub repoları birleştiriliyor',
+            'Aşama aşama promptlar ve önerilen YZ eşleştirmeleri yazılıyor',
+            '.env.example ve AGENTS.md kural dosyası hazırlanıyor',
+          ]}
+        />
       )}
 
-      {step === 'result' && output && <ResultStep output={output} cwd={cwd} />}
+      {step === 'result' && output && (
+        <ResultStep
+          output={output}
+          cwd={cwd}
+          provider={provider}
+          config={config}
+          onUpdateOutput={setOutput}
+        />
+      )}
 
       {step === 'error' && (
         <Box flexDirection="column" borderStyle="round" borderColor="red" padding={1} gap={1}>

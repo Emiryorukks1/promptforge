@@ -25,6 +25,12 @@
   1. **Demo Modu (`pf --demo`):** Anahtarsız anında deneme.
   2. **Google Gemini API (Ücretsiz):** `aistudio.google.com` ücretsiz anahtarı ile canlı analiz.
   3. **Ollama (Yerel AI):** Bilgisayarındaki yerel modellerle tamamen çevrimdışı kullanım.
+- 🔄 **Kaldığın Yerden Devam Et (`pf resume`):** Ara verdiğin bir projeye döndüğünde `git log`, yarım kalmış dosyalar (`git status`), klasör yapısı ve koddaki `TODO/FIXME` notlarını tarar; **"Nerede kaldın?"** özetini çıkarır, sıradaki görevleri seçtirir ve yapay zekaya tek seferde verebileceğin **`RESUME_PROMPT.md`** devam prompt'unu üretir.
+- 💬 **Sonuç Ekranında Sohbetle Devam (`[R]`):** Üretilen prompt bitiş noktası değil; `[R]` tuşuna basıp *"Google ile giriş ekle"* gibi ek isteklerle prompt'u canlı revize edebilirsin.
+- 🐙 **Canlı GitHub Repo / Şablon Keşfi (`pf repos`):** Analiz sırasında ve `pf repos "<konu>"` komutuyla doğrudan GitHub Search API'den yüksek yıldızlı açık kaynak repolar önerilir.
+- 🎙️ **%100 Çevrimdışı Sesli Komut (`whisper-small`) + Global Kısayol (`Ctrl+Alt+P`):**
+  - `pf --voice` (veya TUI içinde `Ctrl+R` / `V`) ile fikrini mikrofonla anlatabilir ya da *"Prisma ile Drizzle'ı karşılaştır"*, *"Zod güvenilir mi?"*, *"Projeyi tara"* gibi tüm komutları sesle çalıştırabilirsin.
+  - `pf hotkey start` ile bilgisayarın **herhangi bir ekranından** `Ctrl+Alt+P` tuşlarına basarak sesli PromptForge'u anında başlatabilirsin.
 - 🧰 **Ekstra Geliştirici Araçları:** `pf verify`, `pf compare`, `pf scan`, `pf rules` (`AGENTS.md` üretici), otomatik `.env.example` ve ajan entegrasyonu için `pf --skill`.
 
 ---
@@ -82,9 +88,15 @@ npx github:Emiryorukks1/promptforge --demo
 ```bash
 pf                                # Etkileşimli TUI sihirbazını başlatır
 pf "kuaför randevu uygulaması"    # Fikirle doğrudan analiz başlatır
+pf --voice                        # Çevrimdışı Whisper Small ile sesli komut / sesli fikir girişi
+pf voice setup                    # Çevrimdışı Whisper Small modelini önceden indirir
+pf hotkey start                   # Her yerden Ctrl+Alt+P ile sesli PromptForge açar (Windows)
+pf hotkey stop                    # Global kısayol dinleyicisini kapatır
 pf --demo                         # API anahtarı olmadan demo modunda açar
 pf config                         # Gemini API anahtarı / Ollama / GitHub Token ayarla
 pf config --show                  # Mevcut yapılandırmayı görüntüle
+pf resume                         # Ara verdiğin projeyi (git + TODO + dosyalar) analiz edip devam promptu üretir
+pf repos "kuaför randevu"         # Fikrine uygun popüler açık kaynak GitHub repolarını canlı ara
 pf verify drizzle-orm             # Bir npm paketi veya GitHub reposunu doğrula
 pf compare prisma drizzle-orm     # İki paketi yıldız/indirme/güncellik açısından karşılaştır
 pf scan                           # Mevcut klasördeki package.json'ı tara, eksikleri öner

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import type { ClarifyQuestion } from '../core/schema.js';
+import { CyberHudBar, SectionBanner } from './CyberTheme.js';
 
 interface QuestionsStepProps {
   projectTitle: string;
@@ -64,36 +65,50 @@ export const QuestionsStep: React.FC<QuestionsStepProps> = ({
   });
 
   if (!current) {
-    return <Text dimColor>Öneriler yükleniyor...</Text>;
+    return <Text color="cyan">⚡ Öneriler yükleniyor...</Text>;
   }
+
+  const filled = '█'.repeat(qIndex + 1);
+  const empty = '░'.repeat(Math.max(0, questions.length - qIndex - 1));
 
   return (
     <Box flexDirection="column" gap={1}>
-      <Box flexDirection="column">
-        <Text bold color="cyan">
-          Adım 2/4 — Fikri Netleştir (Soru {qIndex + 1}/{questions.length})
+      <SectionBanner
+        code="02"
+        title="PARAMETRE NETLEŞTİRME"
+        rightText={`[${filled}${empty}] ${qIndex + 1}/${questions.length}`}
+      />
+
+      <Box flexDirection="column" paddingX={1}>
+        <Text bold color="yellowBright">
+          ◈ {projectTitle}
         </Text>
-        <Text bold>{projectTitle}</Text>
-        <Text dimColor>{summary}</Text>
+        <Text color="gray" wrap="wrap">
+          {summary}
+        </Text>
       </Box>
 
       <Box
         flexDirection="column"
         borderStyle="round"
-        borderColor="blue"
+        borderColor="magentaBright"
         paddingX={2}
         paddingY={1}
         gap={1}
       >
-        <Text bold color="white">
-          ? {current.question}
+        <Text bold color="cyanBright">
+          ⚡ {current.question}
         </Text>
         <Box flexDirection="column">
           {current.options.map((opt, idx) => {
             const active = idx === optIndex;
-            return (
-              <Text key={idx} color={active ? 'cyan' : undefined} bold={active}>
-                {active ? '▸ ' : '  '}
+            return active ? (
+              <Text key={idx} backgroundColor="cyan" color="black" bold>
+                {' '}▸ {opt}{' '}
+              </Text>
+            ) : (
+              <Text key={idx} color="white">
+                {'   '}
                 {opt}
               </Text>
             );
@@ -101,7 +116,13 @@ export const QuestionsStep: React.FC<QuestionsStepProps> = ({
         </Box>
       </Box>
 
-      <Text dimColor>↑/↓ Seç • Enter Onayla • Esc Geri</Text>
+      <CyberHudBar
+        items={[
+          { keys: '↑/↓', label: 'Seçenek Değiştir', accent: 'cyanBright' },
+          { keys: 'Enter', label: 'Onayla', accent: 'greenBright' },
+          { keys: 'Esc', label: 'Geri', accent: 'yellowBright' },
+        ]}
+      />
     </Box>
   );
 };

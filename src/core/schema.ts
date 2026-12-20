@@ -6,6 +6,7 @@ export const CategorySchema = z.enum([
   'framework',
   'database',
   'library',
+  'github-repo',
   'service',
   'feature',
 ]);
@@ -18,6 +19,7 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   framework: 'Framework',
   database: 'Veritabanı & ORM',
   library: 'Kütüphane / Eklenti',
+  'github-repo': 'GitHub Repo / Şablon',
   service: 'Servis & API',
   feature: 'Temel Özellik',
 };
@@ -106,6 +108,7 @@ export const MultiAiStageSchema = z.object({
   stageTitle: z.string().min(1),
   recommendedAi: z.string().min(1),
   whyThisAi: z.string().min(1),
+  turkishSummary: z.string().optional(),
   prompt: z.string().min(1),
 });
 
@@ -113,6 +116,7 @@ export type MultiAiStage = z.infer<typeof MultiAiStageSchema>;
 
 export const GeneratedOutputSchema = z.object({
   mode: OutputModeSchema,
+  turkishSummary: z.string().optional(),
   masterPrompt: z.string().optional(),
   stages: z.array(MultiAiStageSchema).optional(),
   installCommands: z.array(z.string()),

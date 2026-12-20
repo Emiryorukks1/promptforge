@@ -54,3 +54,13 @@ PromptForge supports three frictionless GitHub-native install paths without requ
 - `install.ps1` / `install.sh` downloading prebuilt release bundles published automatically by `.github/workflows/release.yml`.
 - Direct GitHub npm installation (`npm install -g github:Emiryorukks1/promptforge`) enabled via the `"prepare": "npm run build"` hook.
 - Agent discoverability via `pf --skill`, emitting a `SKILL.md` specification so coding agents can invoke `pf verify`, `pf compare`, and `pf scan` programmatically with `--json`.
+
+---
+
+## 6. Offline Voice Pipeline & Global Hotkey (`src/core/whisper.ts`, `voiceRouter.ts`, `hotkey.ts`)
+
+PromptForge includes a fully offline speech-to-intent pipeline with zero Python or native C++ build requirements:
+- **Zero-Dependency Audio Capture (`audioRecorder.ts`)**: Uses Windows `winmm.dll` (`mciSendStringW` at 16kHz 16-bit mono PCM WAV) via PowerShell, and `sox`/`ffmpeg` on macOS/Linux.
+- **Offline Whisper Small (`whisper.ts`)**: Dynamically imports `@huggingface/transformers` (ONNX Runtime) and `wavefile` only when voice mode is invoked, keeping standard CLI startup sub-50ms. Model weights (`onnx-community/whisper-small`) are cached once under `~/.promptforge/models`.
+- **Deterministic Intent Router (`voiceRouter.ts`)**: Parses Turkish and English voice utterances with spoken-package normalization (e.g. `"drizzle'ı"` → `drizzle-orm`) to dispatch `compare`, `verify`, `scan`, `rules`, `config`, or launch the full TUI wizard directly with a spoken idea.
+- **System-Wide Hotkey (`hotkey.ts`)**: `pf hotkey start` spawns a lightweight hidden Windows `user32.dll` (`RegisterHotKey` `Ctrl+Alt+P`) listener tracked via `~/.promptforge/hotkey.pid`, letting developers invoke `pf --voice` from any desktop window.

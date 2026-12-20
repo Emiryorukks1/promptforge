@@ -25,10 +25,12 @@ Get live GitHub stars, weekly npm downloads, license, and last push date:
 pf compare <pkg1> <pkg2> --json
 \`\`\`
 
-### 3. Scan Current Workspace Dependencies
-Inspect \`package.json\` for stale/archived dependencies and missing ecosystem tools:
+### 3. Scan Current Workspace & Resume Context
+Inspect \`package.json\` for stale/archived dependencies and missing ecosystem tools, or export full git/TODO/tree resume context:
 \`\`\`bash
 pf scan --json
+pf resume --json
+pf repos "<topic>" --json
 \`\`\`
 
 ### 4. Generate Project AI Rules (\`AGENTS.md\`)
@@ -37,9 +39,12 @@ Generate an \`AGENTS.md\` grounded in the current project's real dependencies:
 pf rules
 \`\`\`
 
-### 5. Interactive Full-Screen TUI Wizard (For Humans)
+### 5. Interactive Full-Screen TUI Wizard & Offline Voice Mode (For Humans)
 \`\`\`bash
 pf "your app idea"
+pf --voice          # Offline Whisper Small voice command / idea dictation
+pf voice setup      # Pre-download offline Whisper Small model
+pf hotkey start     # Global Ctrl+Alt+P launcher (Windows)
 pf --demo
 \`\`\`
 `;

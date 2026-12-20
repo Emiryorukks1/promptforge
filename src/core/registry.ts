@@ -333,3 +333,135 @@ export function formatRelativeTime(isoDate?: string): string {
   const years = Math.floor(months / 12);
   return `${years} yıl önce`;
 }
+
+const TR_TO_EN_TOPIC_MAP: Array<[RegExp, string]> = [
+  [/randevu|kuaför|berber|klinik/i, 'booking appointment scheduler'],
+  [/pdf|not|öğrenci|özet|sınav/i, 'pdf ai study notes'],
+  [/e-?ticaret|mağaza|sepet|ürün|satış/i, 'ecommerce storefront'],
+  [/stok|fatura|muhasebe|saas|işletme/i, 'saas dashboard invoice inventory'],
+  [/sohbet|mesaj|chat/i, 'realtime chat messaging'],
+  [/yapay\s*zeka|ai|llm|ajan|prompt/i, 'ai agent llm'],
+  [/mobil|ios|android/i, 'react-native mobile starter'],
+  [/harita|konum|teslimat/i, 'maps geolocation'],
+  [/ödeme|abonelik/i, 'stripe subscription saas'],
+  [/oyun|game/i, 'game engine web'],
+  [/bot|otomasyon|telegram|discord/i, 'automation bot'],
+  [/blog|içerik|cms/i, 'cms blog'],
+];
+
+/**
+ * Converts a Turkish or English app idea into a concise GitHub search query.
+ */
+export function buildGithubSearchQuery(idea: string): string {
+  const matchedTopics: string[] = [];
+  for (const [pattern, enTerms] of TR_TO_EN_TOPIC_MAP) {
+    if (pattern.test(idea)) {
+      matchedTopics.push(enTerms);
+      if (matchedTopics.length >= 2) break;
+    }
+  }
+
+  if (matchedTopics.length > 0) {
+    return matchedTopics.join(' ').split(/\s+/).slice(0, 4).join(' ');
+  }
+
+  // Fallback: keep meaningful ASCII/alphanumeric words
+  const words = idea
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !['icin', 'ile', 'bir', 'veya', 'gibi', 'yapmak', 'istiyorum', 'uygulama', 'app', 'for', 'the', 'and', 'with'].includes(w));
+
+  return words.slice(0, 3).join(' ') || 'nextjs starter template';
+}
+
+export interface GithubRepoSearchResult {
+  fullName: string;
+  description: string;
+  stars: number;
+  language?: string;
+  license?: string;
+  lastPush?: string;
+  url: string;
+  archived: boolean;
+}
+
+/**
+ * Searches GitHub REST API live for high-star, active open-source repos / plugins matching an idea.
+ */
+export async function searchGithubRepos(
+  ideaOrQuery: string,
+  options: VerifyOptions & { limit?: number } = {}
+): Promise<GithubRepoSearchResult[]> {
+  const { githubToken, fetchFn = fetch, limit = 4 } = options;
+  const query = buildGithubSearchQuery(ideaOrQuery);
+  const fullQuery = `${query} archived:false stars:>200`;
+
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'promptforge-cli',
+  };
+  if (githubToken) {
+    headers.Authorization = `Bearer ${githubToken}`;
+  }
+
+  try {
+    const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(fullQuery)}&sort=stars&order=desc&per_page=${limit}`;
+    const res = await fetchFn(url, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers,
+    });
+    if (!res.ok) return [];
+
+    const data = (await res.json()) as {
+      items?: Array<{
+        full_name?: string;
+        description?: string | null;
+        stargazers_count?: number;
+        language?: string | null;
+        pushed_at?: string;
+        html_url?: string;
+        archived?: boolean;
+        license?: { spdx_id?: string } | null;
+      }>;
+    };
+
+    return (data.items ?? [])
+      .filter((item) => Boolean(item.full_name && !item.archived))
+      .map((item) => ({
+        fullName: item.full_name!,
+        description: item.description?.trim() || 'Açık kaynak GitHub projesi / eklentisi',
+        stars: item.stargazers_count ?? 0,
+        language: item.language ?? undefined,
+        license:
+          item.license?.spdx_id && item.license.spdx_id !== 'NOASSERTION'
+            ? item.license.spdx_id
+            : undefined,
+        lastPush: item.pushed_at,
+        url: item.html_url ?? `https://github.com/${item.full_name}`,
+        archived: Boolean(item.archived),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function githubReposToSuggestions(repos: GithubRepoSearchResult[]): Suggestion[] {
+  return repos.map((repo, idx) => ({
+    id: `gh-${repo.fullName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    name: repo.fullName,
+    category: 'github-repo',
+    reason: `${repo.description}${repo.language ? ` (${repo.language})` : ''}`,
+    recommended: idx === 0,
+    repo: repo.fullName,
+    meta: {
+      status: 'verified',
+      githubStars: repo.stars,
+      githubLicense: repo.license,
+      githubLastPush: repo.lastPush,
+      githubArchived: repo.archived,
+      githubUrl: repo.url,
+      npmDescription: repo.description,
+    },
+  }));
+}

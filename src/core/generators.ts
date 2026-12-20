@@ -170,6 +170,7 @@ ${stackLines.join('\n')}
 export interface SaveOptions {
   includeEnv?: boolean;
   includeRules?: boolean;
+  singleFilename?: string;
 }
 
 export function saveOutputToDisk(
@@ -180,7 +181,7 @@ export function saveOutputToDisk(
   const written: string[] = [];
 
   if (output.mode === 'single' && output.masterPrompt) {
-    const promptPath = path.join(cwd, 'PROMPT.md');
+    const promptPath = path.join(cwd, options.singleFilename ?? 'PROMPT.md');
     fs.writeFileSync(promptPath, output.masterPrompt, 'utf-8');
     written.push(promptPath);
   } else if (output.mode === 'multi-ai' && output.stages && output.stages.length > 0) {
@@ -191,8 +192,9 @@ export function saveOutputToDisk(
       '# Multi-AI Orchestration Playbook',
       '',
       'Bu proje **PromptForge** tarafından geliştirme aşamalarına ayrıldı. Her dosyayı önerilen yapay zekaya sırayla vererek en yüksek kaliteyi alabilirsiniz.',
+      ...(output.turkishSummary ? ['', `> **Türkçe Özet:** ${output.turkishSummary}`] : []),
       '',
-      '| Aşama | Dosya | Önerilen YZ | Neden Bu YZ? |',
+      '| Aşama | Dosya | Önerilen YZ | Bu Aşama Ne Yapar? |',
       '|---|---|---|---|',
     ];
 
@@ -201,7 +203,7 @@ export function saveOutputToDisk(
       const fileContent = `<!--
 Aşama       : ${stage.stageTitle}
 Önerilen YZ : ${stage.recommendedAi}
-Neden?      : ${stage.whyThisAi}
+Neden?      : ${stage.whyThisAi}${stage.turkishSummary ? `\nTürkçe Özet : ${stage.turkishSummary}` : ''}
 -->
 
 ${stage.prompt}
@@ -209,7 +211,7 @@ ${stage.prompt}
       fs.writeFileSync(stagePath, fileContent, 'utf-8');
       written.push(stagePath);
       playbookLines.push(
-        `| ${stage.stageTitle} | \`prompts/${stage.filename}\` | **${stage.recommendedAi}** | ${stage.whyThisAi} |`
+        `| ${stage.stageTitle} | \`prompts/${stage.filename}\` | **${stage.recommendedAi}** | ${stage.turkishSummary ?? stage.whyThisAi} |`
       );
     }
 

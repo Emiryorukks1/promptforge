@@ -98,6 +98,10 @@ curl -fsSL https://raw.githubusercontent.com/Emiryorukks1/promptforge/main/insta
 ```bash
 pf                                # Tam ekran etkileşimli sihirbazı başlatır
 pf "kuaför randevu uygulaması"    # Fikirle doğrudan analiz başlatır
+pf --voice                        # Çevrimdışı Whisper Small ile sesli komut / sesli fikir girişi
+pf voice setup                    # Çevrimdışı Whisper Small modelini önceden indirir
+pf hotkey start                   # Her yerden Ctrl+Alt+P ile sesli PromptForge açar (Windows)
+pf hotkey stop                    # Global kısayol dinleyicisini durdurur
 pf scan                           # Mevcut projedeki package.json'ı tarar, eksik/eskimiş paketleri bulur
 pf compare prisma drizzle-orm     # İki paketi yıldız, haftalık indirme ve güncellik açısından karşılaştırır
 pf rules                          # Seçilen stack için AGENTS.md / GEMINI.md / .cursorrules kural dosyası üretir

@@ -7,6 +7,9 @@ export function buildDemoAnalysis(rawIdea: string): AnalysisResult {
 
   const isMobile = /mobil|ios|android|flutter|react native/.test(lower);
   const isCli = /cli|terminal|komut satırı|bot/.test(lower);
+  const isPdfAi = /pdf|not|öğrenci|özet|yapay zeka|ai|llm/.test(lower);
+  const isBooking = /randevu|kuaför|berber|takvim|klinik/.test(lower);
+  const isCommerce = /e-?ticaret|stok|fatura|ödeme|mağaza|saas/.test(lower);
 
   const suggestions: Suggestion[] = [
     {
@@ -130,10 +133,73 @@ export function buildDemoAnalysis(rawIdea: string): AnalysisResult {
       name: 'Stripe (Online Ödeme)',
       category: 'service',
       reason: 'Abonelik ve tek seferlik ödeme akışları için sektör standardı güvenli altyapı.',
-      recommended: false,
+      recommended: isCommerce,
       npm: 'stripe',
       repo: 'stripe/stripe-node',
       envVars: ['STRIPE_SECRET_KEY', 'NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY'],
+    },
+    ...(isPdfAi
+      ? [
+          {
+            id: 'gh-pdf-ai',
+            name: 'vercel/ai',
+            category: 'github-repo' as const,
+            reason: 'Streaming yapay zeka yanıtları, PDF/doküman özetleme ve çoklu model entegrasyonu için popüler açık kaynak AI SDK reposu.',
+            recommended: true,
+            npm: 'ai',
+            repo: 'vercel/ai',
+          },
+          {
+            id: 'lib-pdf-parse',
+            name: 'pdf-parse / unpdf',
+            category: 'library' as const,
+            reason: 'Yüklenen PDF notlarından hızlı ve güvenilir şekilde metin çıkarmak için hafif açık kaynak kütüphane.',
+            recommended: true,
+            npm: 'unpdf',
+            repo: 'unjs/unpdf',
+          },
+        ]
+      : []),
+    ...(isBooking
+      ? [
+          {
+            id: 'gh-calcom',
+            name: 'calcom/cal.com',
+            category: 'github-repo' as const,
+            reason: 'Açık kaynak randevu ve takvim planlama mimarisi için sektör referansı GitHub reposu (veri modeli ve akış ilhamı).',
+            recommended: true,
+            repo: 'calcom/cal.com',
+          },
+          {
+            id: 'lib-day-picker',
+            name: 'React DayPicker',
+            category: 'library' as const,
+            reason: 'Müsait randevu gün ve saatlerini seçmek için erişilebilir, hafif takvim bileşeni.',
+            recommended: true,
+            npm: 'react-day-picker',
+            repo: 'gpbl/react-day-picker',
+          },
+        ]
+      : []),
+    ...(isCommerce
+      ? [
+          {
+            id: 'gh-medusa',
+            name: 'medusajs/medusa',
+            category: 'github-repo' as const,
+            reason: 'Modüler açık kaynak e-ticaret, stok ve sipariş yönetimi için güçlü TypeScript GitHub reposu.',
+            recommended: true,
+            repo: 'medusajs/medusa',
+          },
+        ]
+      : []),
+    {
+      id: 'gh-shadcn-ui',
+      name: 'shadcn-ui/ui',
+      category: 'github-repo',
+      reason: 'Kopyala-yapıştır erişilebilir React + Tailwind bileşenleri için en popüler açık kaynak UI GitHub reposu.',
+      recommended: true,
+      repo: 'shadcn-ui/ui',
     },
     {
       id: 'feat-auth',
@@ -277,6 +343,8 @@ export function buildDemoMultiAiStages(req: GenerateRequest): MultiAiStage[] {
       recommendedAi: 'Claude Opus / Gemini Pro / ChatGPT',
       whyThisAi:
         'Derin akıl yürütme modelleri kod yazmaya geçmeden önce uç durumları, veri ilişkilerini ve güvenlik açıklarını en iyi şekilde planlar.',
+      turkishSummary:
+        'Bu prompt henüz kod yazmadan; projenin ekran listesini, veritabanı tablolarını, API sözleşmelerini ve güvenlik kontrol listesini çıkarır. Çıkan plan Aşama 2 ve 3 için temel olur.',
       prompt: isTr
         ? `# Aşama 1: Mimari ve Veri Modeli — ${req.projectTitle}
 
@@ -317,6 +385,8 @@ ${stackSummary}
       recommendedAi: 'v0.dev / Lovable / Bolt / Stitch',
       whyThisAi:
         'Görsel UI üreticileri gerçek zamanlı önizleme ile responsive ekranları, tasarım sistemini ve bileşen hiyerarşisini dakikalar içinde çıkarır.',
+      turkishSummary:
+        'Aşama 1\'deki ekran listesini alıp gerçekçi örnek verilerle mobil uyumlu arayüz, yükleniyor iskeletleri ve form doğrulama bileşenlerini üretir.',
       prompt: isTr
         ? `# Aşama 2: Arayüz ve Tasarım Sistemi — ${req.projectTitle}
 
@@ -353,6 +423,8 @@ ${stackSummary}
       recommendedAi: 'Antigravity / Cursor / Claude Code',
       whyThisAi:
         'Ajan tabanlı IDE ve terminal araçları dosya sistemine, terminale ve gerçek npm/GitHub paketlerine erişerek tam entegrasyonu hatasız yapar.',
+      turkishSummary:
+        'Seçtiğin doğrulanmış paketleri kurar, gerçek veritabanı ve API uçlarını yazar, arayüzdeki örnek verileri canlı verilere bağlayıp build doğrulaması yapar.',
       prompt: isTr
         ? `# Aşama 3: Backend ve Doğrulanmış Eklenti Entegrasyonu — ${req.projectTitle}
 
@@ -387,6 +459,8 @@ ${stackSummary}
       recommendedAi: 'Antigravity / Claude Code',
       whyThisAi:
         'Terminalde testleri gerçekten çalıştırıp kırılan testleri kendi kendine düzeltebilen ajanlar son kalite kontrolü için en güvenilir seçenektir.',
+      turkishSummary:
+        'Kritik iş mantığı için otomatik testler yazar ve çalıştırır, güvenlik açıklarını (yetkilendirme, gizli anahtar, rate limit) tarar ve CI/CD + README ile yayına hazırlar.',
       prompt: isTr
         ? `# Aşama 4: Test, Güvenlik ve Yayın Hazırlığı — ${req.projectTitle}
 

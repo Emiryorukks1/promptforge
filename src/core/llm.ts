@@ -9,7 +9,11 @@ import {
   buildSinglePromptSystemInstruction,
   serializeGenerateContext,
 } from './prompts.js';
-import { verifySuggestions } from './registry.js';
+import {
+  githubReposToSuggestions,
+  searchGithubRepos,
+  verifySuggestions,
+} from './registry.js';
 import {
   AnalysisResultSchema,
   MultiAiStageSchema,
@@ -131,14 +135,30 @@ export async function analyzeIdea(
     return rawAnalysis;
   }
 
-  const verifiedSuggestions = await verifySuggestions(rawAnalysis.suggestions, {
-    githubToken: config.githubToken,
-  });
+  const [verifiedSuggestions, liveRepos] = await Promise.all([
+    verifySuggestions(rawAnalysis.suggestions, {
+      githubToken: config.githubToken,
+    }),
+    searchGithubRepos(idea, {
+      githubToken: config.githubToken,
+      limit: 4,
+    }),
+  ]);
+
+  const baseList =
+    verifiedSuggestions.length > 0 ? verifiedSuggestions : rawAnalysis.suggestions;
+
+  // Merge live GitHub Search API repos without duplicating repos already listed
+  const existingRepos = new Set(
+    baseList.map((s) => s.repo?.toLowerCase()).filter(Boolean)
+  );
+  const newRepoSuggestions = githubReposToSuggestions(liveRepos).filter(
+    (r) => !r.repo || !existingRepos.has(r.repo.toLowerCase())
+  );
 
   return {
     ...rawAnalysis,
-    suggestions:
-      verifiedSuggestions.length > 0 ? verifiedSuggestions : rawAnalysis.suggestions,
+    suggestions: [...baseList, ...newRepoSuggestions],
   };
 }
 
@@ -159,6 +179,17 @@ export async function generatePromptOutput(
     req.selectedSuggestions
   );
 
+  const selectedNames = req.selectedSuggestions
+    .slice(0, 8)
+    .map((s) => s.name)
+    .join(', ');
+  const answerSummary = Object.values(req.answers).slice(0, 3).join(' • ');
+  const turkishSummary = `İstek: "${req.projectTitle}"${
+    answerSummary ? ` (${answerSummary})` : ''
+  }. Dahil edilenler (${req.selectedSuggestions.length}): ${selectedNames}${
+    req.selectedSuggestions.length > 8 ? ' vb.' : ''
+  }. Bu prompt, yapay zekadan seçtiğin teknolojilerin dışına çıkmadan mimariyi, kodu ve doğrulama testlerini adım adım kurmasını ister.`;
+
   if (req.outputMode === 'single') {
     let masterPrompt: string;
     if (provider === 'demo') {
@@ -174,6 +205,7 @@ export async function generatePromptOutput(
 
     return {
       mode: 'single',
+      turkishSummary,
       masterPrompt: masterPrompt.trim() + '\n',
       installCommands,
       envTemplate,
@@ -198,9 +230,69 @@ export async function generatePromptOutput(
 
   return {
     mode: 'multi-ai',
+    turkishSummary,
     stages,
     installCommands,
     envTemplate,
     rulesContent,
+  };
+}
+
+/**
+ * Iteratively refines an already-generated prompt (or a specific Multi-AI stage)
+ * based on a follow-up chat instruction from the user.
+ */
+export async function refinePromptOutput(
+  currentOutput: GeneratedOutput,
+  instruction: string,
+  activeStageIndex: number,
+  options: { provider: ProviderType; config: PromptForgeConfig }
+): Promise<GeneratedOutput> {
+  const { provider, config } = options;
+  const trimmed = instruction.trim();
+  if (!trimmed) return currentOutput;
+
+  const isMulti =
+    currentOutput.mode === 'multi-ai' &&
+    currentOutput.stages &&
+    currentOutput.stages.length > 0;
+
+  const targetPrompt = isMulti
+    ? currentOutput.stages![activeStageIndex]?.prompt ?? ''
+    : currentOutput.masterPrompt ?? '';
+
+  let revisedPrompt: string;
+
+  if (provider === 'demo') {
+    revisedPrompt = `${targetPrompt.trimEnd()}\n\n## Follow-up Refinement (User Request)\n- **Requested Change:** ${trimmed}\n- **Action:** Incorporate this requirement cleanly into the architecture, UI/API contracts, and verification checklist above without removing any previously approved dependencies.\n`;
+  } else {
+    const sys = `You are a Staff Software Engineer refining an existing AI build prompt based on the user's follow-up request.
+Keep all existing verified tech-stack constraints and clean structure, seamlessly integrate the user's requested changes/additions, and return ONLY the complete updated Markdown prompt (no chatter).`;
+    const userMsg = `CURRENT PROMPT:\n${targetPrompt}\n\nUSER FOLLOW-UP INSTRUCTION:\n${trimmed}`;
+
+    revisedPrompt =
+      provider === 'gemini'
+        ? await callGemini(config, sys, userMsg, false)
+        : await callOllama(config, sys, userMsg, false);
+    revisedPrompt = revisedPrompt.trim() + '\n';
+  }
+
+  if (isMulti && currentOutput.stages) {
+    const updatedStages = currentOutput.stages.map((st, idx) =>
+      idx === activeStageIndex
+        ? {
+            ...st,
+            prompt: revisedPrompt,
+            turkishSummary: `${st.turkishSummary ?? ''} Ek revizyon: "${trimmed}" dahil edildi.`.trim(),
+          }
+        : st
+    );
+    return { ...currentOutput, stages: updatedStages };
+  }
+
+  return {
+    ...currentOutput,
+    masterPrompt: revisedPrompt,
+    turkishSummary: `${currentOutput.turkishSummary ?? ''} Ek revizyon: "${trimmed}" dahil edildi.`.trim(),
   };
 }

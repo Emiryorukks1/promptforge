@@ -78,8 +78,8 @@ Output ONLY the clean Markdown prompt.`;
 export function buildMultiAiSystemInstruction(req: GenerateRequest): string {
   const langInstruction =
     req.outputLang === 'en'
-      ? 'Write each stage "prompt" in crisp technical ENGLISH, while keeping "stageTitle" and "whyThisAi" in clear TURKISH.'
-      : 'Write every field including each stage "prompt" in clear technical TURKISH.';
+      ? 'Write each stage "prompt" in crisp technical ENGLISH, while keeping "stageTitle", "whyThisAi", and "turkishSummary" in clear, natural TURKISH.'
+      : 'Write every field including each stage "prompt" and "turkishSummary" in clear technical TURKISH.';
 
   return `You are an elite AI Development Orchestrator.
 Modern engineers use DIFFERENT specialized AI tools across the lifecycle of a project instead of one monolithic prompt.
@@ -95,6 +95,7 @@ Return STRICT JSON (no markdown fences) matching this exact array schema:
       "stageTitle": "1. Mimari, PRD ve Veri Modeli",
       "recommendedAi": "Claude Opus / Gemini Pro / ChatGPT",
       "whyThisAi": "1-2 Turkish sentences explaining why deep reasoning chat models excel here",
+      "turkishSummary": "2 concise Turkish sentences explaining what this prompt asks the AI to produce and what the developer will get from this stage",
       "prompt": "Full self-contained Markdown prompt for stage 1..."
     },
     {
@@ -102,6 +103,7 @@ Return STRICT JSON (no markdown fences) matching this exact array schema:
       "stageTitle": "2. Arayüz Tasarımı ve Bileşen İskeleti",
       "recommendedAi": "v0.dev / Lovable / Bolt / Stitch",
       "whyThisAi": "1-2 Turkish sentences explaining why visual UI generators excel here",
+      "turkishSummary": "2 concise Turkish sentences explaining what UI screens/components this prompt generates",
       "prompt": "Full Markdown prompt that references Stage 1 outputs and generates the UI..."
     },
     {
@@ -109,6 +111,7 @@ Return STRICT JSON (no markdown fences) matching this exact array schema:
       "stageTitle": "3. Backend, API ve Eklenti Entegrasyonu",
       "recommendedAi": "Antigravity / Cursor / Claude Code",
       "whyThisAi": "1-2 Turkish sentences explaining why agentic IDEs with terminal & filesystem access excel here",
+      "turkishSummary": "2 concise Turkish sentences explaining which APIs, DB schema, and verified packages this prompt integrates",
       "prompt": "Full Markdown prompt connecting backend logic, DB, and the exact verified npm/GitHub libraries..."
     },
     {
@@ -116,6 +119,7 @@ Return STRICT JSON (no markdown fences) matching this exact array schema:
       "stageTitle": "4. Test, Güvenlik Denetimi ve Yayına Alma",
       "recommendedAi": "Antigravity / Claude Code",
       "whyThisAi": "1-2 Turkish sentences explaining why CLI/IDE agents that execute real tests & fix failures excel here",
+      "turkishSummary": "2 concise Turkish sentences explaining what tests, security checks, and CI/deploy steps this prompt covers",
       "prompt": "Full Markdown prompt for automated tests, security audit, CI/CD, and deployment..."
     }
   ]

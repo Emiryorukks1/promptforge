@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  buildGithubSearchQuery,
   clearRegistryCache,
   extractGithubSlug,
   formatNumberCompact,
+  searchGithubRepos,
   verifyPackageOrRepo,
   verifySuggestions,
   type FetchLike,
@@ -138,5 +140,35 @@ describe('registry verification & anti-hallucination', () => {
     });
 
     expect(result.map((s) => s.id)).toEqual(['real', 'concept']);
+  });
+
+  it('builds English GitHub search queries from Turkish ideas and parses live repo results', async () => {
+    expect(buildGithubSearchQuery('Kuaförler için online randevu sistemi')).toContain('booking');
+    expect(buildGithubSearchQuery('Öğrenciler için PDF notlarından soru çıkaran AI')).toContain('pdf');
+
+    const mockFetch: FetchLike = async () =>
+      jsonResponse({
+        items: [
+          {
+            full_name: 'calcom/cal.com',
+            description: 'Scheduling infrastructure for absolutely everyone.',
+            stargazers_count: 34000,
+            language: 'TypeScript',
+            pushed_at: new Date().toISOString(),
+            html_url: 'https://github.com/calcom/cal.com',
+            archived: false,
+            license: { spdx_id: 'AGPL-3.0' },
+          },
+        ],
+      });
+
+    const repos = await searchGithubRepos('Kuaför randevu uygulaması', {
+      fetchFn: mockFetch,
+      limit: 3,
+    });
+
+    expect(repos.length).toBe(1);
+    expect(repos[0].fullName).toBe('calcom/cal.com');
+    expect(repos[0].stars).toBe(34000);
   });
 });
