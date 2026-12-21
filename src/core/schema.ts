@@ -122,6 +122,7 @@ export const GeneratedOutputSchema = z.object({
   installCommands: z.array(z.string()),
   envTemplate: z.string(),
   rulesContent: z.string(),
+  projectPlanContent: z.string().optional(),
 });
 
 export type GeneratedOutput = z.infer<typeof GeneratedOutputSchema>;

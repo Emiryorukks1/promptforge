@@ -28,11 +28,16 @@ export async function scanProject(
     throw new Error(`Bu klasörde package.json bulunamadı: ${cwd}`);
   }
 
-  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {
+  let pkg: {
     name?: string;
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
+  try {
+    pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
+  } catch {
+    throw new Error(`package.json dosyası geçerli JSON formatında değil: ${pkgPath}`);
+  }
 
   const deps = pkg.dependencies ?? {};
   const devDeps = pkg.devDependencies ?? {};

@@ -4,8 +4,16 @@ import { copyToClipboard } from '../core/clipboard.js';
 import type { PromptForgeConfig } from '../core/config.js';
 import { saveOutputToDisk } from '../core/generators.js';
 import { refinePromptOutput } from '../core/llm.js';
+import {
+  embedReposIntoOutput,
+  fetchAndSummarizeReadme,
+  recommendReposForPrompt,
+  type PromptRepoRecommendation,
+} from '../core/promptRepos.js';
+import { formatNumberCompact, formatRelativeTime } from '../core/registry.js';
 import type { GeneratedOutput, ProviderType } from '../core/schema.js';
 import { CyberHudBar, SectionBanner } from './CyberTheme.js';
+import { LoadingView } from './LoadingView.js';
 import { TextInput } from './TextInput.js';
 
 interface ResultStepProps {
@@ -63,10 +71,19 @@ export const ResultStep: React.FC<ResultStepProps> = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [savedFiles, setSavedFiles] = useState<string[]>([]);
 
+  // Interactive follow-up chat state ([R])
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [refining, setRefining] = useState(false);
   const [revisionCount, setRevisionCount] = useState(0);
+
+  // Prompt-driven GitHub Repo Picker state ([G] + [D] README)
+  const [repoMode, setRepoMode] = useState<'closed' | 'loading' | 'picker'>('closed');
+  const [promptRepos, setPromptRepos] = useState<PromptRepoRecommendation[]>([]);
+  const [repoCursor, setRepoCursor] = useState(0);
+  const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(new Set());
+  const [readmeCache, setReadmeCache] = useState<Record<string, string>>({});
+  const [loadingReadme, setLoadingReadme] = useState(false);
 
   const isMulti = output.mode === 'multi-ai' && output.stages && output.stages.length > 0;
   const activeStage = isMulti ? output.stages![stageIdx] : null;
@@ -86,6 +103,44 @@ export const ResultStep: React.FC<ResultStepProps> = ({
   const maxScroll = Math.max(0, wrappedLines.length - PREVIEW_LINES);
   const clampedScroll = Math.min(scroll, maxScroll);
   const visibleLines = wrappedLines.slice(clampedScroll, clampedScroll + PREVIEW_LINES);
+
+  const openPromptRepoPicker = async () => {
+    setRepoMode('loading');
+    setStatusMessage(null);
+    setRepoCursor(0);
+    try {
+      const repos = await recommendReposForPrompt(activePromptText, {
+        provider,
+        config,
+        limit: 6,
+      });
+      setPromptRepos(repos);
+      setSelectedRepoIds(new Set(repos.filter((r) => r.recommended).map((r) => r.id)));
+      setRepoMode('picker');
+    } catch (err) {
+      setRepoMode('closed');
+      setStatusMessage(
+        `⚠ Repo önerisi alınamadı: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  };
+
+  const inspectActiveReadme = async () => {
+    const item = promptRepos[repoCursor];
+    if (!item || loadingReadme) return;
+    if (readmeCache[item.repo]) return;
+
+    setLoadingReadme(true);
+    try {
+      const summary = await fetchAndSummarizeReadme(item.repo, activePromptText, {
+        provider,
+        config,
+      });
+      setReadmeCache((prev) => ({ ...prev, [item.repo]: summary }));
+    } finally {
+      setLoadingReadme(false);
+    }
+  };
 
   const handleRefineSubmit = async (instruction: string) => {
     const trimmed = instruction.trim();
@@ -120,7 +175,52 @@ export const ResultStep: React.FC<ResultStepProps> = ({
   };
 
   useInput((input, key) => {
-    if (refining) return;
+    if (refining || repoMode === 'loading') return;
+
+    // Prompt-driven Repo Picker keyboard controls
+    if (repoMode === 'picker') {
+      const lower = input.toLowerCase();
+      if (key.escape || lower === 'q') {
+        setRepoMode('closed');
+        return;
+      }
+      if (key.upArrow || lower === 'k') {
+        setRepoCursor((c) => (c > 0 ? c - 1 : Math.max(0, promptRepos.length - 1)));
+        return;
+      }
+      if (key.downArrow || lower === 'j') {
+        setRepoCursor((c) => (promptRepos.length > 0 ? (c + 1) % promptRepos.length : 0));
+        return;
+      }
+      if (input === ' ') {
+        const active = promptRepos[repoCursor];
+        if (!active) return;
+        setSelectedRepoIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(active.id)) next.delete(active.id);
+          else next.add(active.id);
+          return next;
+        });
+        return;
+      }
+      if (lower === 'd') {
+        void inspectActiveReadme();
+        return;
+      }
+      if (key.return) {
+        const chosen = promptRepos.filter((r) => selectedRepoIds.has(r.id));
+        if (chosen.length > 0) {
+          const updated = embedReposIntoOutput(output, chosen, stageIdx);
+          onUpdateOutput(updated);
+          setScroll(Number.MAX_SAFE_INTEGER);
+          setStatusMessage(
+            `⚡ ${chosen.length} modüler GitHub reposu bu prompt'a gömüldü! [S] ile kaydet veya [C] ile kopyala.`
+          );
+        }
+        setRepoMode('closed');
+      }
+      return;
+    }
 
     if (chatOpen) {
       if (key.escape) {
@@ -134,6 +234,11 @@ export const ResultStep: React.FC<ResultStepProps> = ({
 
     if (lower === 'q' || key.escape) {
       exit();
+      return;
+    }
+
+    if (lower === 'g') {
+      void openPromptRepoPicker();
       return;
     }
 
@@ -201,6 +306,7 @@ export const ResultStep: React.FC<ResultStepProps> = ({
         const files = saveOutputToDisk(cwd, output, {
           includeEnv: includeSidecarFiles,
           includeRules: includeSidecarFiles,
+          includePlan: includeSidecarFiles,
           singleFilename: saveFilename,
         });
         setSavedFiles(files);
@@ -212,6 +318,156 @@ export const ResultStep: React.FC<ResultStepProps> = ({
       }
     }
   });
+
+  // Render Prompt-Driven Repo Loading Screen
+  if (repoMode === 'loading') {
+    return (
+      <LoadingView
+        title="Bu prompt metni taranıyor ve parçalarına özel GitHub repoları doğrulanıyor..."
+        subtitle={isMulti ? `Hedef Aşama: ${activeStage?.stageTitle}` : 'Hedef: Master Prompt'}
+        stages={[
+          'Prompt içindeki dil, ekranlar ve modüller çıkarılıyor',
+          'Her katman için en uygun modüler açık kaynak repolar belirleniyor',
+          'GitHub API üzerinden yıldız, güncellik ve gerçeklik kontrol ediliyor',
+        ]}
+      />
+    );
+  }
+
+  // Render Prompt-Driven Split-Pane GitHub Repo Picker
+  if (repoMode === 'picker') {
+    const activeRepo = promptRepos[repoCursor];
+    const activeReadme = activeRepo ? readmeCache[activeRepo.repo] : undefined;
+
+    return (
+      <Box flexDirection="column" gap={1}>
+        <SectionBanner
+          code="REPOS"
+          title={`BU PROMPT İÇİN MODÜLER GİTHUB REPOLARI (${selectedRepoIds.size} SEÇİLİ)`}
+          rightText={isMulti ? activeStage?.stageTitle : 'MASTER PROMPT'}
+        />
+
+        <Box flexDirection="row" gap={1}>
+          {/* Left: Prompt-specific repos */}
+          <Box
+            flexDirection="column"
+            width="52%"
+            borderStyle="round"
+            borderColor="magentaBright"
+            paddingX={1}
+            overflow="hidden"
+          >
+            <Text bold color="magentaBright">
+              // PARÇA PARÇA ÖNERİLEN REPOLAR
+            </Text>
+            {promptRepos.map((r, idx) => {
+              const isCursor = idx === repoCursor;
+              const isChecked = selectedRepoIds.has(r.id);
+              return (
+                <Box key={r.id} justifyContent="space-between">
+                  <Text
+                    color={isCursor ? 'cyanBright' : isChecked ? 'whiteBright' : 'gray'}
+                    bold={isCursor}
+                    wrap="truncate-end"
+                  >
+                    {isCursor ? '⚡ ' : '  '}
+                    <Text color={isChecked ? 'greenBright' : 'gray'}>
+                      [{isChecked ? '✓' : ' '}]
+                    </Text>{' '}
+                    [{r.layer}] {r.repo}
+                  </Text>
+                  <Box flexShrink={0}>
+                    <Text color="yellowBright">
+                      {r.stars ? ` ★${formatNumberCompact(r.stars)}` : ''}
+                    </Text>
+                    <Text color={r.verified ? 'greenBright' : 'gray'}>
+                      {r.verified ? ' ✓' : ' ·'}
+                    </Text>
+                  </Box>
+                </Box>
+              );
+            })}
+          </Box>
+
+          {/* Right: Detail + On-Demand Real GitHub README Summary */}
+          <Box
+            flexDirection="column"
+            width="48%"
+            borderStyle="round"
+            borderColor="cyanBright"
+            paddingX={1}
+            gap={1}
+            overflow="hidden"
+          >
+            <Text bold color="cyanBright">
+              // REPO DETAYI &amp; CANLI README
+            </Text>
+            {activeRepo ? (
+              <Box flexDirection="column" gap={1}>
+                <Text bold color="whiteBright">
+                  ◈ {activeRepo.repo}{' '}
+                  <Text color="magentaBright">({activeRepo.layer})</Text>
+                </Text>
+                <Box flexDirection="column">
+                  <Text bold color="yellowBright">
+                    ▸ Bu Prompt&apos;ta Nerede Kullanılır?
+                  </Text>
+                  <Text color="white" wrap="wrap">
+                    {activeRepo.whereUsedInPrompt}
+                  </Text>
+                </Box>
+                <Text color="blueBright" wrap="truncate-end">
+                  Link   : {activeRepo.url}
+                </Text>
+                <Text dimColor>
+                  Yıldız : {activeRepo.stars ? `★ ${formatNumberCompact(activeRepo.stars)}` : '-'} •
+                  Lisans: {activeRepo.license ?? '-'} •{' '}
+                  {formatRelativeTime(activeRepo.lastPush)}
+                </Text>
+                {activeRepo.warning && (
+                  <Text color="yellowBright">⚠ {activeRepo.warning}</Text>
+                )}
+
+                {loadingReadme ? (
+                  <Text color="yellowBright">⚡ Gerçek GitHub README okunup Türkçe özetleniyor...</Text>
+                ) : activeReadme ? (
+                  <Box
+                    flexDirection="column"
+                    borderStyle="single"
+                    borderColor="greenBright"
+                    paddingX={1}
+                  >
+                    <Text bold color="greenBright">
+                      📖 README Türkçe Özeti
+                    </Text>
+                    <Text color="white" wrap="wrap">
+                      {activeReadme}
+                    </Text>
+                  </Box>
+                ) : (
+                  <Text color="gray">
+                    İpucu: Gerçek GitHub README özetini okumak için <Text color="yellowBright" bold>[D]</Text> tuşuna bas.
+                  </Text>
+                )}
+              </Box>
+            ) : (
+              <Text dimColor>Repo bulunamadı.</Text>
+            )}
+          </Box>
+        </Box>
+
+        <CyberHudBar
+          items={[
+            { keys: '↑/↓', label: 'Gezin', accent: 'cyanBright' },
+            { keys: 'Space', label: 'Seç / Kaldır', accent: 'greenBright' },
+            { keys: 'D', label: 'README Türkçe Özeti', accent: 'yellowBright' },
+            { keys: 'Enter', label: "Seçilenleri Prompt'a Göm", accent: 'magentaBright' },
+            { keys: 'Esc', label: 'Geri', accent: 'gray' },
+          ]}
+        />
+      </Box>
+    );
+  }
 
   const renderStyledPromptLine = (line: string, i: number) => {
     if (line.startsWith('#')) {
@@ -281,14 +537,14 @@ export const ResultStep: React.FC<ResultStepProps> = ({
             >
               <Text>
                 <Text bold color="yellowBright">
-                  ⚡ ÖNERİLEN YZ ::{' '}
+                  ⚡ ÖNERİLEN YZ (İsteğe Bağlı) ::{' '}
                 </Text>
                 <Text bold color="whiteBright">
                   {activeStage.recommendedAi}
                 </Text>
               </Text>
               <Text color="gray" wrap="wrap">
-                Neden? {activeStage.whyThisAi}
+                {activeStage.whyThisAi} (İstersen tüm aşamaları sırayla tek bir YZ&apos;de de çalıştırabilirsin.)
               </Text>
             </Box>
           )}
@@ -380,11 +636,11 @@ export const ResultStep: React.FC<ResultStepProps> = ({
       <CyberHudBar
         items={[
           ...(isMulti ? [{ keys: '1-4 / ←→', label: 'Aşama', accent: 'cyanBright' }] : []),
-          { keys: '↑/↓', label: 'Kaydır', accent: 'cyan' },
+          { keys: 'G', label: "Prompt'a Repo Öner", accent: 'cyanBright' },
           { keys: 'R', label: 'Sohbetle Düzenle', accent: 'magentaBright' },
           { keys: 'S', label: 'Kaydet', accent: 'greenBright' },
           { keys: 'C', label: 'Kopyala', accent: 'yellowBright' },
-          { keys: 'I', label: 'Kurulum Kodu', accent: 'blueBright' },
+          { keys: 'I', label: 'Kurulum', accent: 'blueBright' },
           { keys: 'Q', label: 'Çıkış', accent: 'redBright' },
         ]}
       />

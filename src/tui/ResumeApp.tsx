@@ -153,6 +153,7 @@ export const ResumeApp: React.FC<ResumeAppProps> = ({ cwd, provider, config }) =
           stageHints={
             step === 'result'
               ? [
+                  { keys: 'G', desc: "Devam prompt'una özel GitHub repoları öner & göm" },
                   { keys: 'R', desc: 'Sohbetle devam promptunu revize et' },
                   { keys: 'S / C', desc: 'RESUME_PROMPT.md kaydet / Kopyala' },
                   { keys: '↑ / ↓', desc: 'Metni kaydır' },

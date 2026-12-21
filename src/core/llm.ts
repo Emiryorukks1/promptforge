@@ -2,7 +2,12 @@ import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { DEFAULT_GEMINI_MODEL, type PromptForgeConfig } from './config.js';
 import { buildDemoAnalysis, buildDemoMultiAiStages, buildDemoSinglePrompt } from './demo.js';
-import { buildEnvTemplate, buildInstallCommands, buildRulesFile } from './generators.js';
+import {
+  buildEnvTemplate,
+  buildInstallCommands,
+  buildProjectPlanFile,
+  buildRulesFile,
+} from './generators.js';
 import {
   buildAnalysisSystemPrompt,
   buildMultiAiSystemInstruction,
@@ -46,6 +51,48 @@ const GEMINI_FALLBACK_MODELS = [
   'gemini-flash-latest',
 ];
 
+const GEMINI_TIMEOUT_MS = 18_000;
+const REGISTRY_TOTAL_CAP_MS = 5_000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`TIMEOUT: ${label} (${Math.round(ms / 1000)}sn içinde yanıt vermedi)`));
+    }, ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
+}
+
+export function formatFriendlyLlmError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/TIMEOUT/i.test(msg)) {
+    return 'Gemini API zaman aşımına uğradı (sunucu yanıt vermedi). Birkaç saniye sonra tekrar deneyebilir veya `pf --demo` kullanabilirsin.';
+  }
+  if (/503|UNAVAILABLE|high demand|overloaded/i.test(msg)) {
+    return 'Google Gemini sunucuları şu an geçici olarak çok yoğun (503). Yedek modeller de denendi — birkaç saniye sonra tekrar deneyebilirsin.';
+  }
+  if (/429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(msg)) {
+    return 'Gemini API ücretsiz dakika/gün kotasına ulaşıldı (429). ~1 dakika bekleyip tekrar deneyebilir veya `pf --demo` kullanabilirsin.';
+  }
+  if (/401|403|API_KEY_INVALID|permission/i.test(msg)) {
+    return 'Gemini API anahtarı geçersiz veya yetkisiz. `pf config` ile anahtarını kontrol edebilirsin.';
+  }
+  return msg;
+}
+
 export async function callGemini(
   config: PromptForgeConfig,
   systemInstruction: string,
@@ -62,15 +109,19 @@ export async function callGemini(
   let lastErr: unknown;
   for (const model of candidates) {
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: userPrompt,
-        config: {
-          systemInstruction,
-          temperature: 0.3,
-          ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
-        },
-      });
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model,
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            temperature: 0.3,
+            ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
+          },
+        }),
+        GEMINI_TIMEOUT_MS,
+        `Gemini (${model})`
+      );
 
       const text = response.text;
       if (!text) {
@@ -80,14 +131,20 @@ export async function callGemini(
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
-      const isModelNotFound = /404|NOT_FOUND|no longer available|not found/i.test(msg);
-      if (!isModelNotFound) {
-        throw err;
+      const canFallback =
+        /TIMEOUT|404|NOT_FOUND|no longer available|not found|503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED/i.test(
+          msg
+        );
+
+      if (canFallback) {
+        await sleep(300);
+        continue; // immediately try next fallback model without double-stalling
       }
+      throw new Error(formatFriendlyLlmError(err));
     }
   }
 
-  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+  throw new Error(formatFriendlyLlmError(lastErr));
 }
 
 async function callOllama(
@@ -132,40 +189,127 @@ export interface AnalyzeOptions {
   skipRegistryVerify?: boolean;
 }
 
+const VALID_CATEGORIES = new Set([
+  'platform',
+  'language',
+  'framework',
+  'database',
+  'library',
+  'github-repo',
+  'service',
+  'feature',
+]);
+
+function normalizeCategory(raw: unknown): string {
+  const val = String(raw ?? '').toLowerCase().trim();
+  if (VALID_CATEGORIES.has(val)) return val;
+  if (/front|back|web|mobile|ui|css|ssr/.test(val)) return 'framework';
+  if (/db|sql|orm|mongo|redis|storage/.test(val)) return 'database';
+  if (/lang|ts|js|py|go|rust/.test(val)) return 'language';
+  if (/repo|github|template|starter/.test(val)) return 'github-repo';
+  if (/auth|pay|mail|cloud|api|host|deploy/.test(val)) return 'service';
+  if (/feat|mod|screen/.test(val)) return 'feature';
+  return 'library';
+}
+
+/**
+ * Sanitizes slightly imperfect LLM JSON outputs (missing IDs, synonym category names,
+ * single-option questions) before strict Zod validation so minor model quirks never crash the app.
+ */
+export function sanitizeRawAnalysis(raw: unknown, fallbackIdea: string): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const obj = raw as Record<string, unknown>;
+
+  const rawQuestions = Array.isArray(obj.questions) ? obj.questions : [];
+  const questions = rawQuestions
+    .map((q, idx) => {
+      if (!q || typeof q !== 'object') return null;
+      const qo = q as Record<string, unknown>;
+      const opts = Array.isArray(qo.options)
+        ? qo.options.map((o) => String(o ?? '').trim()).filter(Boolean)
+        : [];
+      const text = String(qo.question ?? '').trim();
+      if (!text || opts.length < 2) return null;
+      return {
+        id: String(qo.id ?? `q-${idx + 1}`).trim() || `q-${idx + 1}`,
+        question: text,
+        options: opts,
+      };
+    })
+    .filter(Boolean);
+
+  const rawSuggestions = Array.isArray(obj.suggestions) ? obj.suggestions : [];
+  const suggestions = rawSuggestions
+    .map((s, idx) => {
+      if (!s || typeof s !== 'object') return null;
+      const so = s as Record<string, unknown>;
+      const name = String(so.name ?? '').trim();
+      if (!name) return null;
+      return {
+        id: String(so.id ?? `s-${idx + 1}`).trim() || `s-${idx + 1}`,
+        name,
+        category: normalizeCategory(so.category),
+        reason: String(so.reason ?? `${name} bu proje için önerilen teknoloji.`).trim(),
+        recommended: Boolean(so.recommended),
+        npm: typeof so.npm === 'string' && so.npm.trim() ? so.npm.trim() : undefined,
+        repo: typeof so.repo === 'string' && so.repo.trim() ? so.repo.trim() : undefined,
+        envVars: Array.isArray(so.envVars)
+          ? so.envVars.map((v) => String(v ?? '').trim()).filter(Boolean)
+          : undefined,
+      };
+    })
+    .filter(Boolean);
+
+  return {
+    projectTitle: String(obj.projectTitle ?? fallbackIdea.slice(0, 48)).trim() || 'Yeni Proje',
+    summary: String(obj.summary ?? fallbackIdea.slice(0, 200)).trim() || fallbackIdea,
+    questions,
+    suggestions,
+  };
+}
+
 export async function analyzeIdea(
   idea: string,
   options: AnalyzeOptions
 ): Promise<AnalysisResult> {
   const { provider, config, skipRegistryVerify = false } = options;
+  const cleanIdea = idea.trim() || 'Modern web uygulaması';
 
   let rawAnalysis: AnalysisResult;
 
   if (provider === 'demo') {
-    rawAnalysis = buildDemoAnalysis(idea);
+    rawAnalysis = buildDemoAnalysis(cleanIdea);
   } else {
     const sys = buildAnalysisSystemPrompt();
-    const userMsg = `Uygulama Fikri:\n${idea.slice(0, 2000)}`;
+    const userMsg = `Uygulama Fikri:\n${cleanIdea.slice(0, 2500)}`;
     const rawText =
       provider === 'gemini'
         ? await callGemini(config, sys, userMsg, true)
         : await callOllama(config, sys, userMsg, true);
 
     const parsed = extractJsonFromText(rawText);
-    rawAnalysis = AnalysisResultSchema.parse(parsed);
+    const sanitized = sanitizeRawAnalysis(parsed, cleanIdea);
+    rawAnalysis = AnalysisResultSchema.parse(sanitized);
   }
 
   if (skipRegistryVerify) {
     return rawAnalysis;
   }
 
-  const [verifiedSuggestions, liveRepos] = await Promise.all([
-    verifySuggestions(rawAnalysis.suggestions, {
-      githubToken: config.githubToken,
-    }),
-    findModularRepos(idea, {
-      githubToken: config.githubToken,
-      limit: 4,
-    }),
+  // Hard 5-second cap on npm/GitHub registry enrichment so slow networks NEVER freeze the TUI
+  const [verifiedSuggestions, liveRepos] = await Promise.race([
+    Promise.all([
+      verifySuggestions(rawAnalysis.suggestions, {
+        githubToken: config.githubToken,
+      }),
+      findModularRepos(cleanIdea, {
+        githubToken: config.githubToken,
+        limit: 4,
+      }),
+    ]),
+    sleep(REGISTRY_TOTAL_CAP_MS).then(
+      () => [rawAnalysis.suggestions, []] as [typeof rawAnalysis.suggestions, Awaited<ReturnType<typeof findModularRepos>>]
+    ),
   ]);
 
   const baseList =
@@ -201,6 +345,14 @@ export async function generatePromptOutput(
     req.summary,
     req.selectedSuggestions
   );
+  const projectPlanContent = buildProjectPlanFile(
+    req.projectTitle,
+    req.idea,
+    req.summary,
+    req.selectedSuggestions,
+    req.answers,
+    installCommands
+  );
 
   const selectedNames = req.selectedSuggestions
     .slice(0, 8)
@@ -233,6 +385,7 @@ export async function generatePromptOutput(
       installCommands,
       envTemplate,
       rulesContent,
+      projectPlanContent,
     };
   }
 
@@ -258,6 +411,7 @@ export async function generatePromptOutput(
     installCommands,
     envTemplate,
     rulesContent,
+    projectPlanContent,
   };
 }
 

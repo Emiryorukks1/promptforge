@@ -146,7 +146,7 @@ export function serializeGenerateContext(req: GenerateRequest): string {
     .join('\n');
 
   return `PROJECT TITLE: ${req.projectTitle}
-ORIGINAL IDEA: ${req.idea}
+ORIGINAL IDEA: ${req.idea.slice(0, 3000)}
 SUMMARY: ${req.summary}
 
 CLARIFIED ANSWERS:

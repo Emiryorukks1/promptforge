@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Text } from 'ink';
+import { Box, Text, useInput } from 'ink';
 
 interface LoadingViewProps {
   title: string;
   subtitle?: string;
   stages: string[];
+  onCancel?: () => void;
 }
 
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
@@ -19,13 +20,28 @@ export const LoadingView: React.FC<LoadingViewProps> = ({
   title,
   subtitle,
   stages,
+  onCancel,
 }) => {
   const [tick, setTick] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
     const timer = setInterval(() => setTick((t) => t + 1), 80);
-    return () => clearInterval(timer);
+    const secTimer = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(secTimer);
+    };
   }, []);
+
+  useInput(
+    (_input, key) => {
+      if (key.escape && onCancel) {
+        onCancel();
+      }
+    },
+    { isActive: Boolean(onCancel) }
+  );
 
   const activeStage = Math.min(stages.length - 1, Math.floor(tick / 10));
   const barWidth = 34;
@@ -34,6 +50,7 @@ export const LoadingView: React.FC<LoadingViewProps> = ({
   const leftFill = '█'.repeat(Math.max(0, pos));
   const headGlow = '▓▒';
   const rightEmpty = '░'.repeat(Math.max(0, barWidth - pos - 2));
+  const timeStr = `00:${String(elapsedSec).padStart(2, '0')}`;
 
   return (
     <Box
@@ -49,7 +66,7 @@ export const LoadingView: React.FC<LoadingViewProps> = ({
           {SPINNER_FRAMES[tick % SPINNER_FRAMES.length]} {title}
         </Text>
         <Text color="magenta" dimColor>
-          [{CYBER_TELEMETRY[Math.floor(tick / 6) % CYBER_TELEMETRY.length]}]
+          [{timeStr} • {CYBER_TELEMETRY[Math.floor(tick / 6) % CYBER_TELEMETRY.length]}]
         </Text>
       </Box>
 
@@ -88,6 +105,14 @@ export const LoadingView: React.FC<LoadingViewProps> = ({
       {subtitle && (
         <Text color="yellow" dimColor>
           ▸ {subtitle}
+        </Text>
+      )}
+      {onCancel && (
+        <Text color="gray">
+          <Text color="redBright" bold>
+            [Esc]
+          </Text>{' '}
+          İptal et ve geri dön{elapsedSec >= 10 ? ' (Sunucu yavaşsa yedek model deneniyor...)' : ''}
         </Text>
       )}
     </Box>

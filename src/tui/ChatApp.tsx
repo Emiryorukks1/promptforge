@@ -36,6 +36,7 @@ import { CommandGuidePanel, CyberHudBar, SectionBanner, type StageCommandHint } 
 import { Header } from './Header.js';
 import { LoadingView } from './LoadingView.js';
 import { OptionsStep } from './OptionsStep.js';
+import { QuestionsStep } from './QuestionsStep.js';
 import { ResultStep } from './ResultStep.js';
 import { ResumeApp } from './ResumeApp.js';
 import { SelectionStep } from './SelectionStep.js';
@@ -51,6 +52,7 @@ interface ChatAppProps {
 type ViewMode =
   | 'chat'
   | 'analyzing'
+  | 'questions'
   | 'selection'
   | 'options'
   | 'generating'
@@ -109,6 +111,14 @@ export const ChatApp: React.FC<ChatAppProps> = ({
 
   const subStageHints: Record<Exclude<ViewMode, 'chat' | 'resume'>, { name: string; hints: StageCommandHint[] }> = {
     analyzing: { name: 'ANALİZ', hints: [{ keys: 'Ctrl+C', desc: 'İptal et' }] },
+    questions: {
+      name: 'NETLEŞTİRME',
+      hints: [
+        { keys: '↑ / ↓', desc: 'Seçenek değiştir' },
+        { keys: 'Enter', desc: 'Onayla ve sonraki soruya geç' },
+        { keys: 'Esc', desc: 'Sohbete geri dön' },
+      ],
+    },
     selection: {
       name: 'STACK & REPO',
       hints: [
@@ -131,6 +141,7 @@ export const ChatApp: React.FC<ChatAppProps> = ({
       name: 'SONUÇ & SOHBET',
       hints: [
         { keys: '1-4 / ← →', desc: 'Aşamalar arası geç' },
+        { keys: 'G', desc: "Bu prompt'a özel GitHub repoları öner & göm" },
         { keys: 'R', desc: 'Sohbetle revize et' },
         { keys: 'S / C / I', desc: 'Kaydet / Kopyala / Kurulum kodu' },
         { keys: 'Q / Esc', desc: 'Çıkış' },
@@ -153,9 +164,10 @@ export const ChatApp: React.FC<ChatAppProps> = ({
   const [recording, setRecording] = useState(false);
   const recordingRef = useRef<ActiveRecording | null>(null);
 
-  // Handoff state for /stack and /prompt
+  // Handoff state for /ileri, /stack, and /prompt
   const [compiledIdea, setCompiledIdea] = useState('');
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [selectedSuggestions, setSelectedSuggestions] = useState<Suggestion[]>([]);
   const [output, setOutput] = useState<GeneratedOutput | null>(null);
 
@@ -181,8 +193,10 @@ export const ChatApp: React.FC<ChatAppProps> = ({
           lines.push({ text: `  ${l}`, color: 'whiteBright' });
         }
       } else if (msg.role === 'assistant') {
+        // Strip raw **bold** markers so terminal output stays crisp and users never copy **/prompt**
+        const cleanContent = msg.content.replace(/\*\*([^*]+)\*\*/g, '$1');
         lines.push({ text: '◈ PROMPTFORGE AI:', color: 'greenBright', bold: true });
-        for (const l of wrapToWidth(msg.content, chatWidth - 2)) {
+        for (const l of wrapToWidth(cleanContent, chatWidth - 2)) {
           lines.push({ text: `  ${l}`, color: 'white' });
         }
       } else {
@@ -210,16 +224,26 @@ export const ChatApp: React.FC<ChatAppProps> = ({
     return SLASH_COMMAND_LIST.filter((c) => c.cmd.startsWith(token)).slice(0, 5);
   }, [inputValue]);
 
-  const startStackOrPromptFlow = async (directToOptions: boolean) => {
+  // Cancellation token ref so pressing [Esc] during analyzing/generating cleanly ignores stale results
+  const opTokenRef = useRef(0);
+
+  const cancelActiveOp = () => {
+    opTokenRef.current += 1;
+    setView('chat');
+    appendMessage('system', 'İşlem iptal edildi. Sohbete devam edebilir veya tekrar deneyebilirsin.');
+  };
+
+  const startNextStageFlow = async (target: 'questions' | 'selection' | 'options') => {
     const ideaSpec = buildIdeaSummaryFromChat(messages);
     if (!ideaSpec) {
       appendMessage(
         'system',
-        'Önce sohbette yapmak istediğin proje fikrinden biraz bahset, sonra `/stack` veya `/prompt` yaz.'
+        'Önce sohbette yapmak istediğin proje fikrinden biraz bahset, sonra /ileri, /stack veya /prompt yaz.'
       );
       return;
     }
 
+    const token = ++opTokenRef.current;
     setCompiledIdea(ideaSpec);
     setView('analyzing');
     try {
@@ -228,14 +252,19 @@ export const ChatApp: React.FC<ChatAppProps> = ({
         config,
         skipRegistryVerify: skipVerify,
       });
+      if (opTokenRef.current !== token) return;
       setAnalysis(res);
-      if (directToOptions) {
-        setSelectedSuggestions(res.suggestions.filter((s) => s.recommended));
+      if (target === 'options') {
+        const rec = res.suggestions.filter((s) => s.recommended);
+        setSelectedSuggestions(rec.length > 0 ? rec : res.suggestions.slice(0, 6));
         setView('options');
+      } else if (target === 'questions' && res.questions.length > 0) {
+        setView('questions');
       } else {
         setView('selection');
       }
     } catch (err) {
+      if (opTokenRef.current !== token) return;
       setView('chat');
       appendMessage(
         'system',
@@ -250,6 +279,7 @@ export const ChatApp: React.FC<ChatAppProps> = ({
     outputLang: OutputLang;
   }) => {
     if (!analysis) return;
+    const token = ++opTokenRef.current;
     setView('generating');
     try {
       const generated = await generatePromptOutput(
@@ -258,16 +288,18 @@ export const ChatApp: React.FC<ChatAppProps> = ({
           projectTitle: analysis.projectTitle,
           summary: analysis.summary,
           selectedSuggestions,
-          answers: {},
+          answers,
           targetTool: opts.targetTool,
           outputMode: opts.outputMode,
           outputLang: opts.outputLang,
         },
         { provider, config }
       );
+      if (opTokenRef.current !== token) return;
       setOutput(generated);
       setView('result');
     } catch (err) {
+      if (opTokenRef.current !== token) return;
       setView('chat');
       appendMessage(
         'system',
@@ -318,12 +350,16 @@ export const ChatApp: React.FC<ChatAppProps> = ({
           );
           return;
 
+        case 'questions':
+          await startNextStageFlow('questions');
+          return;
+
         case 'stack':
-          await startStackOrPromptFlow(false);
+          await startNextStageFlow('selection');
           return;
 
         case 'prompt':
-          await startStackOrPromptFlow(true);
+          await startNextStageFlow('options');
           return;
 
         case 'resume':
@@ -540,7 +576,11 @@ export const ChatApp: React.FC<ChatAppProps> = ({
       }
 
       if (key.escape) {
-        exit();
+        if (inputValue.length > 0) {
+          setInputValue('');
+        } else {
+          exit();
+        }
       }
     },
     { isActive: view === 'chat' }
@@ -553,7 +593,15 @@ export const ChatApp: React.FC<ChatAppProps> = ({
   return (
     <Box flexDirection="column" padding={1} gap={1}>
       <Header
-        phase={view === 'chat' || view === 'analyzing' ? 1 : view === 'result' ? 4 : 3}
+        phase={
+          view === 'chat' || view === 'analyzing'
+            ? 1
+            : view === 'questions'
+              ? 2
+              : view === 'result'
+                ? 4
+                : 3
+        }
         provider={provider}
         modeTag="MODE::CHAT"
       />
@@ -687,10 +735,10 @@ export const ChatApp: React.FC<ChatAppProps> = ({
           <CyberHudBar
             items={[
               { keys: 'Enter', label: 'Gönder', accent: 'greenBright' },
-              { keys: '/stack', label: 'Teknoloji Seç', accent: 'cyanBright' },
+              { keys: '/ileri', label: 'Sorulara Geç', accent: 'cyanBright' },
+              { keys: '/stack', label: 'Teknoloji Seç', accent: 'blueBright' },
               { keys: '/prompt', label: 'Prompt Üret', accent: 'yellowBright' },
               { keys: 'Ctrl+R', label: 'Ses', accent: 'magentaBright' },
-              { keys: 'Ctrl+K', label: 'Rehber', accent: 'blueBright' },
               { keys: 'Esc', label: 'Çıkış', accent: 'redBright' },
             ]}
           />
@@ -700,11 +748,25 @@ export const ChatApp: React.FC<ChatAppProps> = ({
       {view === 'analyzing' && (
         <LoadingView
           title="Tüm sohbet geçmişin analiz ediliyor ve GitHub/npm taranıyor..."
+          onCancel={cancelActiveOp}
           stages={[
             'Sohbetteki tüm kararlar ve gereksinimler birleştiriliyor',
             "GitHub Search API'den fikrine uygun açık kaynak repolar aranıyor",
             'npm & GitHub üzerinden paketler doğrulanıyor',
           ]}
+        />
+      )}
+
+      {view === 'questions' && analysis && (
+        <QuestionsStep
+          projectTitle={analysis.projectTitle}
+          summary={analysis.summary}
+          questions={analysis.questions}
+          onComplete={(ans) => {
+            setAnswers(ans);
+            setView('selection');
+          }}
+          onBack={() => setView('chat')}
         />
       )}
 
@@ -733,6 +795,7 @@ export const ChatApp: React.FC<ChatAppProps> = ({
       {view === 'generating' && (
         <LoadingView
           title="Sohbetin ve seçtiğin teknolojilere göre prompt paketi üretiliyor..."
+          onCancel={cancelActiveOp}
           stages={[
             'Sohbet bağlamı ve onaylı stack birleştiriliyor',
             'Türkçe özet + Çoklu-YZ aşama promptları yazılıyor',

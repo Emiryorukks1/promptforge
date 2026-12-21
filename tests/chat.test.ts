@@ -8,6 +8,10 @@ import {
 
 describe('unlimited AI architect chat & slash commands', () => {
   it('parses Turkish and English slash commands accurately', () => {
+    expect(parseSlashCommand('/ileri')).toEqual({ name: 'questions' });
+    expect(parseSlashCommand('/sorular')).toEqual({ name: 'questions' });
+    expect(parseSlashCommand('**/prompt**')).toEqual({ name: 'prompt' });
+    expect(parseSlashCommand('`/stack`')).toEqual({ name: 'stack' });
     expect(parseSlashCommand('/stack')).toEqual({ name: 'stack' });
     expect(parseSlashCommand('/prompt')).toEqual({ name: 'prompt' });
     expect(parseSlashCommand('/repos kuaför randevu')).toEqual({

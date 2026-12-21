@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { DEFAULT_GEMINI_MODEL, type PromptForgeConfig } from './config.js';
-import { callGemini, extractJsonFromText } from './llm.js';
+import { callGemini, extractJsonFromText, formatFriendlyLlmError } from './llm.js';
 import {
   buildGithubSearchQuery,
   findModularRepos,
@@ -18,6 +18,7 @@ export interface ChatMessage {
 }
 
 export type SlashCommand =
+  | { name: 'questions' }
   | { name: 'stack' }
   | { name: 'prompt' }
   | { name: 'repos'; query: string }
@@ -35,9 +36,10 @@ export const SLASH_COMMAND_LIST: Array<{
   usage: string;
   desc: string;
 }> = [
-  { cmd: '/stack', usage: '/stack', desc: 'Sohbetten teknoloji & repo seçimine geç' },
-  { cmd: '/prompt', usage: '/prompt', desc: 'Sohbetten direkt prompt üret' },
-  { cmd: '/repos', usage: '/repos <konu>', desc: 'Canlı GitHub repo ara' },
+  { cmd: '/ileri', usage: '/ileri', desc: '2. Adım: Sorular → Stack → Prompt' },
+  { cmd: '/stack', usage: '/stack', desc: '3. Adım: Teknoloji & Repo Seç' },
+  { cmd: '/prompt', usage: '/prompt', desc: '4. Adım: Direkt Prompt Üret' },
+  { cmd: '/repos', usage: '/repos <konu>', desc: 'Modüler GitHub repo ara' },
   { cmd: '/verify', usage: '/verify <paket>', desc: 'npm/GitHub paket doğrula' },
   { cmd: '/compare', usage: '/compare <p1> <p2>', desc: 'İki paketi kıyasla' },
   { cmd: '/resume', usage: '/resume', desc: 'Mevcut projeye devam et' },
@@ -48,14 +50,24 @@ export const SLASH_COMMAND_LIST: Array<{
 ];
 
 export function parseSlashCommand(input: string): SlashCommand | null {
-  const trimmed = input.trim();
+  // Strip accidental markdown wrappers like **/prompt**, `/stack`, or "/repos veri"
+  const trimmed = input
+    .trim()
+    .replace(/^[*`"']+/, '')
+    .replace(/[*`"']+$/, '')
+    .trim();
   if (!trimmed.startsWith('/')) return null;
 
   const parts = trimmed.split(/\s+/);
-  const cmd = parts[0].toLowerCase();
+  const cmd = parts[0].toLowerCase().replace(/[*`"']+$/g, '');
   const rest = parts.slice(1).join(' ').trim();
 
   switch (cmd) {
+    case '/ileri':
+    case '/sorular':
+    case '/sonraki':
+    case '/next':
+      return { name: 'questions' };
     case '/stack':
     case '/sec':
       return { name: 'stack' };
@@ -109,7 +121,7 @@ RULES:
 2. Ask smart architectural follow-up questions naturally when details are missing (platform, scale, auth, payment, data model, deployment).
 3. Recommend real, actively maintained MODULAR building-block open-source repos piece by piece (e.g. UI/Design layer: shadcn-ui/ui + motion; Data/Charts layer: TanStack/table + recharts + drizzle-orm; Auth layer: better-auth) — NEVER suggest cloning a monolithic full-app template when modular building blocks are cleaner.
 4. Remember every constraint, chosen repo, or preference the user stated earlier in the conversation.
-5. When the idea feels mature enough (or when the user asks how to turn this into prompts), briefly remind them they can type \`/stack\` to pick verified technologies/GitHub repos or \`/prompt\` to generate their Multi-AI prompt playbook immediately.`;
+5. When the idea feels mature enough (or when the user asks how to move to the next step), remind them using PLAIN text (NEVER wrap commands in ** or backticks because this terminal displays asterisks literally): write plain /ileri (Sorulara geç), /stack (Teknoloji seç), or /prompt (Direkt prompt üret).`;
 
 const GEMINI_FALLBACK_MODELS = [
   DEFAULT_GEMINI_MODEL,
@@ -140,26 +152,49 @@ async function callGeminiMultiTurn(
   let lastErr: unknown;
   for (const model of candidates) {
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction: CHAT_SYSTEM_INSTRUCTION,
-          temperature: 0.45,
-        },
+      const response = await new Promise<{ text?: string }>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error(`TIMEOUT: Gemini (${model})`)),
+          18_000
+        );
+        ai.models
+          .generateContent({
+            model,
+            contents,
+            config: {
+              systemInstruction: CHAT_SYSTEM_INSTRUCTION,
+              temperature: 0.45,
+            },
+          })
+          .then(
+            (r) => {
+              clearTimeout(timer);
+              resolve(r);
+            },
+            (e) => {
+              clearTimeout(timer);
+              reject(e);
+            }
+          );
       });
       if (response.text) return response.text.trim();
       throw new Error('Gemini API boş yanıt döndürdü.');
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
-      if (!/404|NOT_FOUND|no longer available|not found/i.test(msg)) {
-        throw err;
+      const canFallback =
+        /TIMEOUT|404|NOT_FOUND|no longer available|not found|503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED/i.test(
+          msg
+        );
+      if (canFallback) {
+        await new Promise((r) => setTimeout(r, 300));
+        continue;
       }
+      throw new Error(formatFriendlyLlmError(err));
     }
   }
 
-  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+  throw new Error(formatFriendlyLlmError(lastErr));
 }
 
 async function callOllamaMultiTurn(
@@ -262,18 +297,29 @@ export async function sendChatTurn(
 
 /**
  * Compiles the full multi-turn conversation into a single rich specification string
- * so /stack and /prompt preserve every detail discussed across all chat turns.
+ * so /ileri, /stack, and /prompt preserve every detail discussed across all chat turns.
+ * Returns empty string if the user has not sent any messages yet (ignores welcome/cleared greetings).
  */
 export function buildIdeaSummaryFromChat(history: ChatMessage[]): string {
-  const relevant = history.filter((m) => m.role === 'user' || m.role === 'assistant');
-  if (relevant.length === 0) return '';
+  const userMessages = history.filter(
+    (m) => m.role === 'user' && m.content.trim().length > 0
+  );
+  if (userMessages.length === 0) return '';
 
-  const userMessages = relevant.filter((m) => m.role === 'user');
   if (userMessages.length === 1) {
-    return userMessages[0].content;
+    return userMessages[0].content.trim();
   }
 
-  const lines = relevant.slice(-14).map((m) => {
+  const relevant = history
+    .filter(
+      (m) =>
+        (m.role === 'user' || m.role === 'assistant') &&
+        m.id !== 'welcome' &&
+        m.id !== 'cleared'
+    )
+    .slice(-14);
+
+  const lines = relevant.map((m) => {
     const label = m.role === 'user' ? 'Kullanıcı' : 'Mimar';
     const compact = m.content.replace(/\s+/g, ' ').trim().slice(0, 320);
     return `${label}: ${compact}`;

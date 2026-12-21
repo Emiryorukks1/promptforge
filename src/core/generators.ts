@@ -167,16 +167,102 @@ ${stackLines.join('\n')}
 `;
 }
 
+export function buildProjectPlanFile(
+  projectTitle: string,
+  idea: string,
+  summary: string,
+  suggestions: Suggestion[],
+  answers: Record<string, string>,
+  installCommands: string[]
+): string {
+  const stackRows = suggestions.map((s) => {
+    const cat = CATEGORY_LABELS[s.category] ?? s.category;
+    const ref = s.repo
+      ? `[\`${s.repo}\`](https://github.com/${s.repo})`
+      : s.npm
+        ? `\`${s.npm}\``
+        : '-';
+    return `| ${cat} | **${s.name}** | ${ref} | ${s.reason} |`;
+  });
+
+  const decisionLines = Object.entries(answers).map(([q, a]) => `- **${q}** → ${a}`);
+  const hasAuth = suggestions.some((s) => /auth|supabase|clerk|giriş/i.test(`${s.name} ${s.reason}`));
+  const hasPayment = suggestions.some((s) => /stripe|iyzico|ödeme|payment/i.test(`${s.name} ${s.reason}`));
+  const hasDb = suggestions.some((s) => s.category === 'database');
+
+  return `# 📋 Proje Planı (PRD + Mimari + Yol Haritası) — ${projectTitle}
+
+> **PromptForge CLI** tarafından otomatik oluşturuldu. Yapay zeka prompt'larından bağımsız, geliştiricinin projeyi uçtan uca takip edebilmesi için tek sayfalık proje rehberidir.
+
+---
+
+## 1. Ürün Kapsamı (PRD)
+- **Proje Adı:** ${projectTitle}
+- **Ana Fikir:** ${idea.slice(0, 500)}
+- **Özet:** ${summary}
+${decisionLines.length > 0 ? `\n### Netleştirilmiş Kararlar\n${decisionLines.join('\n')}` : ''}
+
+### İlk Sürüm (MVP) Kapsam Sınırları
+- **Dahil (MVP):** Çekirdek kullanıcı akışı, seçili doğrulanmış teknoloji yığını, temel hata/boş durumlar ve otomatik testler.
+- **Sonraya Bırakılanlar (v2):** Çoklu dil desteği, gelişmiş analitik/raporlama, ölçekleme optimizasyonları.
+
+---
+
+## 2. Onaylı Teknoloji Yığını ve Modüler GitHub Repoları
+
+| Katman | Teknoloji / Araç | Paket / GitHub | Neden Seçildi? |
+|---|---|---|---|
+${stackRows.join('\n')}
+
+---
+
+## 3. Veri Modeli ve Mimari Taslak
+- **Katman Ayrımı:** İş mantığı (\`src/core\` veya \`src/lib\`), API / servis katmanı ve arayüz bileşenleri birbirinden ayrı tutulur.
+${hasDb ? '- **Veritabanı Varlıkları (Başlangıç Taslağı):** `User` (kullanıcılar), temel domain tabloları (fikre özel kayıtlar) ve `AuditLog` / zaman damgaları (`createdAt`, `updatedAt`).' : '- **Durum Yönetimi:** Hafif yerel/istemci durumu veya dosya/API tabanlı veri akışı.'}
+${hasAuth ? '- **Yetkilendirme:** Rol tabanlı erişim kontrolü (Admin / Kullanıcı), oturum doğrulama ve korumalı rotalar.' : ''}
+${hasPayment ? '- **Ödeme Akışı:** Sunucu tarafında doğrulanmış webhook akışı, idempotency koruması ve test/canlı anahtar ayrımı.' : ''}
+
+---
+
+## 4. Güvenlik & Kalite Kontrol Listesi
+- [ ] Tüm API anahtarları \`.env.local\` içinde saklanır (asla GitHub'a commit edilmez; \`.env.example\` güncel tutulur).
+- [ ] Tüm dış girdiler (form, API payload, URL parametreleri) çalışma zamanında doğrulanır.
+- [ ] Onaylanmamış veya bakımı bırakılmış paket eklenmez.
+- [ ] Kritik iş mantığı için birim testleri yazılır ve \`typecheck + test + build\` sıfır hatayla geçer.
+
+---
+
+## 5. Faz Bazlı Yol Haritası (Milestones)
+
+| Faz | Hedef | Çıktı |
+|---|---|---|
+| **Faz 1 — İskelet & Mimari** | Proje kurulumu, klasör yapısı, veri şeması ve \`.env\` hazırlığı | Çalışan temel proje iskeleti |
+| **Faz 2 — Arayüz & Akışlar** | Responsive ekranlar, bileşenler, yükleniyor/hata durumları | Tıklanabilir arayüz |
+| **Faz 3 — Backend & Entegrasyon** | Gerçek API, veritabanı ve seçili açık kaynak eklentilerin bağlanması | Uçtan uca çalışan uygulama |
+| **Faz 4 — Test, Güvenlik & Yayın** | Otomatik testler, güvenlik kontrolü, CI/CD ve canlı yayın | Yayına hazır v1.0 |
+
+---
+
+## 6. Hızlı Başlangıç Komutları
+${
+  installCommands.length > 0
+    ? `\`\`\`bash\n${installCommands.join('\n')}\n\`\`\``
+    : '*(Seçilen teknolojiler için ek npm kurulum komutu tespit edilmedi.)*'
+}
+`;
+}
+
 export interface SaveOptions {
   includeEnv?: boolean;
   includeRules?: boolean;
+  includePlan?: boolean;
   singleFilename?: string;
 }
 
 export function saveOutputToDisk(
   cwd: string,
   output: GeneratedOutput,
-  options: SaveOptions = { includeEnv: true, includeRules: true }
+  options: SaveOptions = { includeEnv: true, includeRules: true, includePlan: true }
 ): string[] {
   const written: string[] = [];
 
@@ -191,24 +277,17 @@ export function saveOutputToDisk(
     const playbookLines: string[] = [
       '# Multi-AI Orchestration Playbook',
       '',
-      'Bu proje **PromptForge** tarafından geliştirme aşamalarına ayrıldı. Her dosyayı önerilen yapay zekaya sırayla vererek en yüksek kaliteyi alabilirsiniz.',
+      'Bu proje **PromptForge** tarafından geliştirme aşamalarına ayrıldı. Aşağıdaki YZ önerileri **isteğe bağlıdır** — dilerseniz tüm aşamaları sırayla **tek bir yapay zekada** (ör. sadece Antigravity veya Cursor) da çalıştırabilirsiniz.',
       ...(output.turkishSummary ? ['', `> **Türkçe Özet:** ${output.turkishSummary}`] : []),
       '',
-      '| Aşama | Dosya | Önerilen YZ | Bu Aşama Ne Yapar? |',
+      '| Aşama | Dosya | Önerilen YZ (İsteğe Bağlı) | Bu Aşama Ne Yapar? |',
       '|---|---|---|---|',
     ];
 
     for (const stage of output.stages) {
       const stagePath = path.join(promptsDir, stage.filename);
-      const fileContent = `<!--
-Aşama       : ${stage.stageTitle}
-Önerilen YZ : ${stage.recommendedAi}
-Neden?      : ${stage.whyThisAi}${stage.turkishSummary ? `\nTürkçe Özet : ${stage.turkishSummary}` : ''}
--->
-
-${stage.prompt}
-`;
-      fs.writeFileSync(stagePath, fileContent, 'utf-8');
+      // Keep individual prompt files 100% tool-neutral so pasting/reading into ANY single AI never causes confusion
+      fs.writeFileSync(stagePath, stage.prompt.trim() + '\n', 'utf-8');
       written.push(stagePath);
       playbookLines.push(
         `| ${stage.stageTitle} | \`prompts/${stage.filename}\` | **${stage.recommendedAi}** | ${stage.turkishSummary ?? stage.whyThisAi} |`
@@ -222,6 +301,12 @@ ${stage.prompt}
     const playbookPath = path.join(promptsDir, '00-PLAYBOOK.md');
     fs.writeFileSync(playbookPath, playbookLines.join('\n') + '\n', 'utf-8');
     written.push(playbookPath);
+  }
+
+  if (options.includePlan !== false && output.projectPlanContent) {
+    const planPath = path.join(cwd, 'PROJECT_PLAN.md');
+    fs.writeFileSync(planPath, output.projectPlanContent, 'utf-8');
+    written.push(planPath);
   }
 
   if (options.includeEnv && output.envTemplate) {

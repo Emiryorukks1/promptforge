@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildEnvTemplate,
   buildInstallCommands,
+  buildProjectPlanFile,
   buildRulesFile,
   saveOutputToDisk,
 } from '../src/core/generators.js';
@@ -92,19 +93,40 @@ describe('generators (install commands, env, AGENTS.md, multi-AI disk export)', 
         installCommands: ['npm install next'],
         envTemplate: 'STRIPE_SECRET_KEY=\n',
         rulesContent: '# AGENTS.md\n',
+        projectPlanContent: buildProjectPlanFile(
+          'Randevu App',
+          'Kuaför randevu',
+          'Özet',
+          SAMPLE_SUGGESTIONS,
+          { Hedef: 'MVP' },
+          ['npm install next']
+        ),
       };
 
       const written = saveOutputToDisk(tmpDir, output, {
         includeEnv: true,
         includeRules: true,
+        includePlan: true,
       });
 
-      expect(written.length).toBe(5);
+      expect(written.length).toBe(6);
       expect(fs.existsSync(path.join(tmpDir, 'prompts', '00-PLAYBOOK.md'))).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, 'prompts', '01-architecture-prd.md'))).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, 'prompts', '02-ui-frontend.md'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, 'PROJECT_PLAN.md'))).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, '.env.example'))).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, 'AGENTS.md'))).toBe(true);
+
+      // Prompt files remain 100% tool-neutral (no AI recommendation comment injected inside)
+      const stage1File = fs.readFileSync(
+        path.join(tmpDir, 'prompts', '01-architecture-prd.md'),
+        'utf-8'
+      );
+      expect(stage1File).not.toContain('Önerilen YZ');
+
+      const planFile = fs.readFileSync(path.join(tmpDir, 'PROJECT_PLAN.md'), 'utf-8');
+      expect(planFile).toContain('Ürün Kapsamı (PRD)');
+      expect(planFile).toContain('Faz Bazlı Yol Haritası');
 
       const playbook = fs.readFileSync(path.join(tmpDir, 'prompts', '00-PLAYBOOK.md'), 'utf-8');
       expect(playbook).toContain('Claude / Gemini Pro');

@@ -106,6 +106,7 @@ export const App: React.FC<AppProps> = ({
       name: 'SONUÇ & SOHBET',
       hints: [
         { keys: '1-4 / ← →', desc: 'Çoklu-YZ aşamalarını gez' },
+        { keys: 'G', desc: "Bu prompt'a özel GitHub repoları öner & göm" },
         { keys: 'R', desc: 'Sohbetle promptu canlı revize et' },
         { keys: 'S / C / I', desc: 'Kaydet / Kopyala / Kurulum kodu' },
         { keys: 'Q / Esc', desc: 'Çıkış yap' },
