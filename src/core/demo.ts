@@ -260,8 +260,9 @@ export function buildDemoSinglePrompt(req: GenerateRequest): string {
   const stackList = req.selectedSuggestions
     .map((s) => {
       const pkg = s.npm ? ` (\`${s.npm}\`${s.meta?.npmVersion ? ` v${s.meta.npmVersion}` : ''})` : '';
-      const stars = s.meta?.githubStars ? ` — ⭐ ${s.meta.githubStars}` : '';
-      return `- **${s.name}**${pkg}${stars}: ${s.reason}`;
+      const repoLink = s.repo ? ` — GitHub: https://github.com/${s.repo}` : '';
+      const stars = s.meta?.githubStars ? ` (⭐ ${s.meta.githubStars})` : '';
+      return `- **${s.name}**${pkg}${repoLink}${stars}: ${s.reason}`;
     })
     .join('\n');
 
@@ -327,7 +328,11 @@ ${stackList}
 
 export function buildDemoMultiAiStages(req: GenerateRequest): MultiAiStage[] {
   const stackSummary = req.selectedSuggestions
-    .map((s) => `- **${s.name}**${s.npm ? ` (\`${s.npm}\`)` : ''}: ${s.reason}`)
+    .map((s) => {
+      const pkg = s.npm ? ` (\`${s.npm}\`)` : '';
+      const repoLink = s.repo ? ` — https://github.com/${s.repo}` : '';
+      return `- **${s.name}**${pkg}${repoLink}: ${s.reason}`;
+    })
     .join('\n');
 
   const answersSummary = Object.entries(req.answers)

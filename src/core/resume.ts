@@ -1,11 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import type { PromptForgeConfig } from './config.js';
 import { buildEnvTemplate, buildInstallCommands, buildRulesFile } from './generators.js';
-import { extractJsonFromText } from './llm.js';
+import { callGemini, extractJsonFromText } from './llm.js';
 import type { GeneratedOutput, ProviderType, Suggestion } from './schema.js';
 
 export interface GitCommitSummary {
@@ -473,17 +472,7 @@ Provide 5 to 8 concrete, repo-specific nextTasks referencing real files, TODOs, 
   try {
     let rawText: string;
     if (provider === 'gemini' && config.geminiApiKey) {
-      const ai = new GoogleGenAI({ apiKey: config.geminiApiKey });
-      const res = await ai.models.generateContent({
-        model: config.geminiModel || 'gemini-2.5-flash',
-        contents: userMsg,
-        config: {
-          systemInstruction: sys,
-          temperature: 0.25,
-          responseMimeType: 'application/json',
-        },
-      });
-      rawText = res.text ?? '';
+      rawText = await callGemini(config, sys, userMsg, true);
     } else {
       const host = (config.ollamaHost || 'http://localhost:11434').replace(/\/$/, '');
       const res = await fetch(`${host}/api/chat`, {
@@ -638,13 +627,7 @@ ADDITIONAL USER GOAL:
 ${customGoal.trim() || '(none)'}`;
 
     if (provider === 'gemini' && config.geminiApiKey) {
-      const ai = new GoogleGenAI({ apiKey: config.geminiApiKey });
-      const res = await ai.models.generateContent({
-        model: config.geminiModel || 'gemini-2.5-flash',
-        contents: userMsg,
-        config: { systemInstruction: sys, temperature: 0.3 },
-      });
-      masterPrompt = (res.text ?? '').trim() + '\n';
+      masterPrompt = (await callGemini(config, sys, userMsg, false)).trim() + '\n';
     } else {
       const host = (config.ollamaHost || 'http://localhost:11434').replace(/\/$/, '');
       const res = await fetch(`${host}/api/chat`, {

@@ -25,7 +25,6 @@ import {
   extractGithubSlug,
   formatNumberCompact,
   formatRelativeTime,
-  searchGithubRepos,
   verifyPackageOrRepo,
 } from './core/registry.js';
 import { collectProjectSnapshot } from './core/resume.js';
@@ -39,7 +38,9 @@ import {
   transcribeAudioFile,
   WHISPER_MODEL_ID,
 } from './core/whisper.js';
+import { SLASH_COMMAND_LIST, smartSearchAndExplainRepos } from './core/chat.js';
 import { App } from './tui/App.js';
+import { ChatApp } from './tui/ChatApp.js';
 import { ResumeApp } from './tui/ResumeApp.js';
 
 async function runVerifyCommand(target: string, opts: { json?: boolean } = {}): Promise<void> {
@@ -280,6 +281,10 @@ async function runConfigCommand(opts: { show?: boolean } = {}): Promise<void> {
       await rl.question(`Gemini API Anahtarı [${maskSecret(current.geminiApiKey)}]: `)
     ).trim();
 
+    const geminiModel = (
+      await rl.question(`Gemini Modeli [${current.geminiModel ?? 'gemini-3.5-flash-lite'}]: `)
+    ).trim();
+
     const ollamaModel = (
       await rl.question(
         `Ollama Yerel Model (ör. llama3.2, boş=kullanma) [${current.ollamaModel ?? '-'}]: `
@@ -294,6 +299,7 @@ async function runConfigCommand(opts: { show?: boolean } = {}): Promise<void> {
 
     const updates: Record<string, string> = {};
     if (geminiApiKey) updates.geminiApiKey = geminiApiKey;
+    if (geminiModel) updates.geminiModel = geminiModel;
     if (ollamaModel) updates.ollamaModel = ollamaModel;
     if (githubToken) updates.githubToken = githubToken;
 
@@ -467,6 +473,20 @@ program
       const provider = resolveProvider(config, Boolean(opts.demo));
       const initialIdea = ideaParts.length > 0 ? ideaParts.join(' ') : undefined;
 
+      // Default `pf` opens unlimited Cyber AI Architect Chat + Command Guide sidebar.
+      // Passing an idea directly (`pf "kuaför randevu"`) opens the fast 4-step wizard.
+      if (!initialIdea) {
+        render(
+          React.createElement(ChatApp, {
+            provider,
+            config,
+            cwd: process.cwd(),
+            skipVerify: opts.verify === false,
+          })
+        );
+        return;
+      }
+
       render(
         React.createElement(App, {
           initialIdea,
@@ -478,6 +498,84 @@ program
       );
     }
   );
+
+program
+  .command('chat')
+  .description('Sınırsız mimari sohbet ekranını ve canlı komut rehberini aç (varsayılan pf komutu)')
+  .option('--demo', 'API anahtarı olmadan demo modunda aç')
+  .option('--no-verify', 'GitHub/npm doğrulamasını atla')
+  .action((opts: { demo?: boolean; verify?: boolean }) => {
+    const config = loadEffectiveConfig();
+    const provider = resolveProvider(config, Boolean(opts.demo));
+    render(
+      React.createElement(ChatApp, {
+        provider,
+        config,
+        cwd: process.cwd(),
+        skipVerify: opts.verify === false,
+      })
+    );
+  });
+
+program
+  .command('wizard [idea...]')
+  .description('Hızlı 4 adımlı sihirbazı aç (Fikir → Sorular → Stack & GitHub → Prompt)')
+  .option('--demo', 'Demo modunda aç')
+  .option('--no-verify', 'GitHub/npm doğrulamasını atla')
+  .action((ideaParts: string[], opts: { demo?: boolean; verify?: boolean }) => {
+    const config = loadEffectiveConfig();
+    const provider = resolveProvider(config, Boolean(opts.demo));
+    render(
+      React.createElement(App, {
+        initialIdea: ideaParts.length > 0 ? ideaParts.join(' ') : undefined,
+        provider,
+        config,
+        cwd: process.cwd(),
+        skipVerify: opts.verify === false,
+      })
+    );
+  });
+
+program
+  .command('commands')
+  .alias('menu')
+  .description('Tüm terminal ve sohbet komutlarını tek ekranda renkli rehber olarak göster')
+  .action(() => {
+    console.log('');
+    console.log(chalk.cyanBright.bold('◈ PROMPT//FORGE v0.3.0 — TÜM KOMUTLAR REHBERİ'));
+    console.log(chalk.magenta('═'.repeat(72)));
+    console.log(chalk.yellowBright.bold('\n1) TERMİNAL KOMUTLARI (PowerShell / Bash)'));
+    const termCmds: Array<[string, string]> = [
+      ['pf', 'Sınırsız AI Mimar Sohbeti + sağda canlı Komut Rehberi'],
+      ['pf wizard', 'Hızlı 4 adımlı sihirbaz (Fikir → Sorular → Stack → Prompt)'],
+      ['pf "fikir..."', 'Verdiğin fikirle doğrudan hızlı analizi başlatır'],
+      ['pf resume', 'Ara verdiğin projeyi (git + TODO) analiz edip devam promptu üretir'],
+      ['pf repos "<konu>"', 'Konuya uygun yüksek yıldızlı GitHub repolarını canlı arar'],
+      ['pf verify <paket>', 'Tek bir npm paketini veya GitHub reposunu doğrular'],
+      ['pf compare <p1> <p2>', 'İki paketi yıldız, indirme ve güncellik açısından kıyaslar'],
+      ['pf scan', 'Mevcut klasördeki package.json dosyasını tarar, eksikleri önerir'],
+      ['pf rules', 'Mevcut proje için AGENTS.md AI kural dosyası üretir'],
+      ['pf --voice', 'Çevrimdışı Whisper Small ile sesli komut / sesli fikir girişi'],
+      ['pf voice setup', 'Çevrimdışı Whisper Small modelini bir kez indirir (~300 MB)'],
+      ['pf hotkey start|stop', 'Her yerden Ctrl+Alt+P ile sesli PromptForge açar / kapatır'],
+      ['pf config [--show]', 'Gemini API anahtarı, model, Ollama veya GitHub Token ayarlar'],
+      ['pf --demo', 'API anahtarı olmadan demo modunda açar'],
+      ['pf commands / menu', 'Bu komut rehberini gösterir'],
+    ];
+    for (const [cmd, desc] of termCmds) {
+      console.log(`  ${chalk.cyanBright.bold(cmd.padEnd(23))} ${chalk.white(desc)}`);
+    }
+
+    console.log(chalk.magentaBright.bold('\n2) SOHBET İÇİ SLASH KOMUTLARI (`pf` içindeyken)'));
+    for (const item of SLASH_COMMAND_LIST) {
+      console.log(`  ${chalk.greenBright.bold(item.usage.padEnd(23))} ${chalk.white(item.desc)}`);
+    }
+
+    console.log(chalk.cyan.bold('\n3) KISAYOL TUŞLARI'));
+    console.log(`  ${chalk.yellowBright('[Ctrl+K]')} Komut rehberini aç/kapa   ${chalk.magentaBright('[Ctrl+R]')} Çevrimdışı sesle konuş`);
+    console.log(`  ${chalk.greenBright('[R]')}      Sonuçta sohbetle düzenle  ${chalk.cyanBright('[S]/[C]')}  Kaydet / Panoya kopyala`);
+    console.log('');
+  });
 
 const voiceCmd = program
   .command('voice')
@@ -547,44 +645,55 @@ hotkeyCmd
 
 async function runReposCommand(
   query: string,
-  opts: { json?: boolean; limit?: string } = {}
+  opts: { json?: boolean; limit?: string; demo?: boolean } = {}
 ): Promise<void> {
   const config = loadEffectiveConfig();
-  const limit = Math.min(10, Math.max(1, Number(opts.limit ?? 5) || 5));
-  const repos = await searchGithubRepos(query, {
-    githubToken: config.githubToken,
+  const provider = resolveProvider(config, Boolean(opts.demo));
+  const limit = Math.min(8, Math.max(1, Number(opts.limit ?? 4) || 4));
+  const result = await smartSearchAndExplainRepos(query, {
+    provider,
+    config,
     limit,
   });
 
   if (opts.json) {
-    console.log(JSON.stringify({ query, repos }, null, 2));
+    console.log(JSON.stringify(result, null, 2));
     return;
   }
 
   console.log('');
-  console.log(chalk.magentaBright.bold(`🐙 GitHub Açık Kaynak Repo Önerileri: "${query}"`));
-  console.log(chalk.gray('─'.repeat(68)));
+  console.log(
+    chalk.magentaBright.bold(
+      `🐙 GitHub Repo Danışmanı: "${result.originalTopic}" (aranan: ${result.englishQuery})`
+    )
+  );
+  console.log(chalk.gray('─'.repeat(72)));
 
-  if (repos.length === 0) {
-    console.log(
-      chalk.yellow('⚠️  Uygun repo bulunamadı veya GitHub API bağlantı/limit sorunu oluştu.')
-    );
+  if (result.repos.length === 0) {
+    console.log(chalk.yellow(`⚠️  ${result.overallAdvice}`));
     console.log('');
     return;
   }
 
-  for (const r of repos) {
+  result.repos.forEach((r, idx) => {
+    const recBadge = r.recommended ? chalk.greenBright.bold(' ⭐ ÖNERİLEN') : '';
+    const layerTag = r.layer ? chalk.magentaBright(`[${r.layer}] `) : '';
+    const starText = r.stars > 0 ? chalk.yellow(`★ ${formatNumberCompact(r.stars)}`) : chalk.dim('GitHub');
     console.log(
-      `  ${chalk.cyanBright.bold(r.fullName)}  ${chalk.yellow(`⭐ ${formatNumberCompact(r.stars)}`)}${
+      `  ${chalk.yellowBright.bold(`[${idx + 1}]`)} ${layerTag}${chalk.cyanBright.bold(r.fullName)}${recBadge}  ${starText}${
         r.language ? chalk.dim(` • ${r.language}`) : ''
-      }${r.license ? chalk.dim(` • ${r.license}`) : ''}`
+      }`
     );
-    console.log(`    ${chalk.white(r.description)}`);
+    console.log(`      ${chalk.cyan('Ne yapar? :')} ${chalk.white(r.turkishWhatItDoes)}`);
+    console.log(`      ${chalk.magenta('Kime uygun:')} ${chalk.white(r.bestFor)}`);
     console.log(
-      `    ${chalk.underline.dim(r.url)}  ${chalk.dim(`(${formatRelativeTime(r.lastPush)})`)}`
+      `      ${chalk.dim(`Link: ${r.url} (${formatRelativeTime(r.lastPush)})`)}`
     );
     console.log('');
-  }
+  });
+
+  console.log(chalk.greenBright.bold(`💡 Tavsiye: ${result.overallAdvice}`));
+  console.log('');
 }
 
 program

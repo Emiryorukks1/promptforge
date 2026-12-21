@@ -68,3 +68,80 @@ export const SectionBanner: React.FC<SectionBannerProps> = ({
     )}
   </Box>
 );
+
+export interface StageCommandHint {
+  keys: string;
+  desc: string;
+}
+
+interface CommandGuidePanelProps {
+  stageName: string;
+  stageHints: StageCommandHint[];
+}
+
+/**
+ * Universal toggleable Cyber Command Guide (Ctrl+K) available on EVERY TUI screen.
+ */
+export const CommandGuidePanel: React.FC<CommandGuidePanelProps> = ({
+  stageName,
+  stageHints,
+}) => (
+  <Box
+    flexDirection="row"
+    borderStyle="double"
+    borderColor="magentaBright"
+    paddingX={2}
+    paddingY={0}
+    gap={3}
+  >
+    <Box flexDirection="column" width="50%">
+      <Text bold color="cyanBright">
+        // BU AŞAMA ({stageName})
+      </Text>
+      {stageHints.map((h, idx) => (
+        <Text key={idx} wrap="truncate-end">
+          <Text color="greenBright" bold>
+            {h.keys.padEnd(13)}
+          </Text>
+          <Text color="white">{h.desc}</Text>
+        </Text>
+      ))}
+    </Box>
+
+    <Box flexDirection="column" width="50%">
+      <Text bold color="magentaBright">
+        // TÜM KOMUTLAR (Ctrl+K Kapat)
+      </Text>
+      <Text wrap="truncate-end">
+        <Text color="yellowBright" bold>
+          pf / pf chat{' '}
+        </Text>
+        <Text color="gray">Sınırsız AI sohbeti</Text>
+      </Text>
+      <Text wrap="truncate-end">
+        <Text color="yellowBright" bold>
+          pf wizard{'    '}
+        </Text>
+        <Text color="gray">Hızlı 4 adımlı sihirbaz</Text>
+      </Text>
+      <Text wrap="truncate-end">
+        <Text color="yellowBright" bold>
+          pf repos{'     '}
+        </Text>
+        <Text color="gray">Modüler GitHub repo ara</Text>
+      </Text>
+      <Text wrap="truncate-end">
+        <Text color="yellowBright" bold>
+          pf resume{'    '}
+        </Text>
+        <Text color="gray">Projeye kaldığın yerden devam</Text>
+      </Text>
+      <Text wrap="truncate-end">
+        <Text color="yellowBright" bold>
+          pf commands{'  '}
+        </Text>
+        <Text color="gray">Tüm komut rehberini listele</Text>
+      </Text>
+    </Box>
+  </Box>
+);

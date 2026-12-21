@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-import type { PromptForgeConfig } from './config.js';
+import { DEFAULT_GEMINI_MODEL, type PromptForgeConfig } from './config.js';
 import { buildDemoAnalysis, buildDemoMultiAiStages, buildDemoSinglePrompt } from './demo.js';
 import { buildEnvTemplate, buildInstallCommands, buildRulesFile } from './generators.js';
 import {
@@ -10,8 +10,8 @@ import {
   serializeGenerateContext,
 } from './prompts.js';
 import {
+  findModularRepos,
   githubReposToSuggestions,
-  searchGithubRepos,
   verifySuggestions,
 } from './registry.js';
 import {
@@ -40,7 +40,13 @@ export function extractJsonFromText(raw: string): unknown {
   }
 }
 
-async function callGemini(
+const GEMINI_FALLBACK_MODELS = [
+  DEFAULT_GEMINI_MODEL,
+  'gemini-3.5-flash',
+  'gemini-flash-latest',
+];
+
+export async function callGemini(
   config: PromptForgeConfig,
   systemInstruction: string,
   userPrompt: string,
@@ -50,21 +56,38 @@ async function callGemini(
     throw new Error('GEMINI_API_KEY ayarlanmamış.');
   }
   const ai = new GoogleGenAI({ apiKey: config.geminiApiKey });
-  const response = await ai.models.generateContent({
-    model: config.geminiModel || 'gemini-2.5-flash',
-    contents: userPrompt,
-    config: {
-      systemInstruction,
-      temperature: 0.3,
-      ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
-    },
-  });
+  const preferred = config.geminiModel || DEFAULT_GEMINI_MODEL;
+  const candidates = [preferred, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== preferred)];
 
-  const text = response.text;
-  if (!text) {
-    throw new Error('Gemini API boş yanıt döndürdü.');
+  let lastErr: unknown;
+  for (const model of candidates) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction,
+          temperature: 0.3,
+          ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
+        },
+      });
+
+      const text = response.text;
+      if (!text) {
+        throw new Error('Gemini API boş yanıt döndürdü.');
+      }
+      return text;
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isModelNotFound = /404|NOT_FOUND|no longer available|not found/i.test(msg);
+      if (!isModelNotFound) {
+        throw err;
+      }
+    }
   }
-  return text;
+
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 
 async function callOllama(
@@ -139,7 +162,7 @@ export async function analyzeIdea(
     verifySuggestions(rawAnalysis.suggestions, {
       githubToken: config.githubToken,
     }),
-    searchGithubRepos(idea, {
+    findModularRepos(idea, {
       githubToken: config.githubToken,
       limit: 4,
     }),

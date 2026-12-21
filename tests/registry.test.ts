@@ -3,7 +3,9 @@ import {
   buildGithubSearchQuery,
   clearRegistryCache,
   extractGithubSlug,
+  findModularRepos,
   formatNumberCompact,
+  isReadableLatinDescription,
   searchGithubRepos,
   verifyPackageOrRepo,
   verifySuggestions,
@@ -142,13 +144,26 @@ describe('registry verification & anti-hallucination', () => {
     expect(result.map((s) => s.id)).toEqual(['real', 'concept']);
   });
 
-  it('builds English GitHub search queries from Turkish ideas and parses live repo results', async () => {
+  it('builds English GitHub search queries from Turkish ideas and filters unreadable noise', async () => {
+    expect(buildGithubSearchQuery('veri')).toContain('data');
     expect(buildGithubSearchQuery('Kuaförler için online randevu sistemi')).toContain('booking');
     expect(buildGithubSearchQuery('Öğrenciler için PDF notlarından soru çıkaran AI')).toContain('pdf');
+
+    expect(isReadableLatinDescription('Modern open-source data analytics platform')).toBe(true);
+    expect(isReadableLatinDescription('一个基于 Python Telegram Bot 的自动化认证工具')).toBe(false);
 
     const mockFetch: FetchLike = async () =>
       jsonResponse({
         items: [
+          {
+            full_name: 'spam/cjk-bot',
+            description: '一个基于 Python Telegram Bot 的自动化认证工具',
+            stargazers_count: 99000,
+            language: 'Python',
+            pushed_at: new Date().toISOString(),
+            html_url: 'https://github.com/spam/cjk-bot',
+            archived: false,
+          },
           {
             full_name: 'calcom/cal.com',
             description: 'Scheduling infrastructure for absolutely everyone.',
@@ -170,5 +185,28 @@ describe('registry verification & anti-hallucination', () => {
     expect(repos.length).toBe(1);
     expect(repos[0].fullName).toBe('calcom/cal.com');
     expect(repos[0].stars).toBe(34000);
+  });
+
+  it('returns modular building-block repos by layer (design, data, and combined)', async () => {
+    const mockFetch: FetchLike = async () =>
+      jsonResponse({
+        stargazers_count: 50000,
+        pushed_at: new Date().toISOString(),
+        archived: false,
+        html_url: 'https://github.com/shadcn-ui/ui',
+        license: { spdx_id: 'MIT' },
+      });
+
+    const uiRepos = await findModularRepos('web sitesi tasarım', { fetchFn: mockFetch, limit: 3 });
+    expect(uiRepos.map((r) => r.fullName)).toContain('shadcn-ui/ui');
+    expect(uiRepos[0].layer).toContain('Tasarım');
+
+    const dataRepos = await findModularRepos('veri', { fetchFn: mockFetch, limit: 4 });
+    expect(dataRepos.map((r) => r.fullName)).toContain('TanStack/table');
+    expect(dataRepos.map((r) => r.fullName)).toContain('recharts/recharts');
+
+    const mixed = await findModularRepos('tasarım ve veri', { fetchFn: mockFetch, limit: 4 });
+    expect(mixed.some((r) => r.layer?.includes('Tasarım'))).toBe(true);
+    expect(mixed.some((r) => r.layer?.includes('Veri'))).toBe(true);
   });
 });

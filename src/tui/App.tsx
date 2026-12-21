@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Text } from 'ink';
+import { Box, Text, useInput } from 'ink';
 import type { PromptForgeConfig } from '../core/config.js';
 import { analyzeIdea, generatePromptOutput } from '../core/llm.js';
 import type {
@@ -11,6 +11,7 @@ import type {
   Suggestion,
   TargetTool,
 } from '../core/schema.js';
+import { CommandGuidePanel, type StageCommandHint } from './CyberTheme.js';
 import { Header, type WizardPhase } from './Header.js';
 import { IdeaStep } from './IdeaStep.js';
 import { LoadingView } from './LoadingView.js';
@@ -58,6 +59,62 @@ export const App: React.FC<AppProps> = ({
   const [selectedSuggestions, setSelectedSuggestions] = useState<Suggestion[]>([]);
   const [output, setOutput] = useState<GeneratedOutput | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
+
+  useInput((input, key) => {
+    if (key.ctrl && input.toLowerCase() === 'k') {
+      setShowGuide((g) => !g);
+    }
+  });
+
+  const stageGuideMap: Record<Step, { name: string; hints: StageCommandHint[] }> = {
+    idea: {
+      name: 'FİKİR GİRİŞİ',
+      hints: [
+        { keys: 'Enter', desc: 'Fikri analiz et ve soruları aç' },
+        { keys: 'V / Ctrl+R', desc: 'Çevrimdışı Whisper ile sesli anlat' },
+        { keys: '1 / 2 / 3', desc: 'Hızlı örnek fikir doldur' },
+        { keys: 'Ctrl+C', desc: 'Çıkış yap' },
+      ],
+    },
+    questions: {
+      name: 'NETLEŞTİRME',
+      hints: [
+        { keys: '↑ / ↓', desc: 'Seçenekler arasında gezin' },
+        { keys: 'Enter', desc: 'Seçimi onayla ve ilerle' },
+        { keys: 'Esc', desc: 'Önceki soruya / adıma dön' },
+      ],
+    },
+    selection: {
+      name: 'STACK & REPO',
+      hints: [
+        { keys: '↑ / ↓', desc: 'Teknoloji ve GitHub repolarında gezin' },
+        { keys: 'Space', desc: 'İşaretle / Kaldır' },
+        { keys: 'R', desc: 'Önerilen varsayılanlara sıfırla' },
+        { keys: 'Enter / Esc', desc: 'Devam et / Geri dön' },
+      ],
+    },
+    options: {
+      name: 'ÇIKTI FORMATI',
+      hints: [
+        { keys: '↑ / ↓', desc: 'Ayar satırını değiştir' },
+        { keys: '←/→ / Space', desc: 'Çoklu-YZ / Tek Prompt / Dil seç' },
+        { keys: 'Enter / Esc', desc: 'Prompt üret / Geri dön' },
+      ],
+    },
+    result: {
+      name: 'SONUÇ & SOHBET',
+      hints: [
+        { keys: '1-4 / ← →', desc: 'Çoklu-YZ aşamalarını gez' },
+        { keys: 'R', desc: 'Sohbetle promptu canlı revize et' },
+        { keys: 'S / C / I', desc: 'Kaydet / Kopyala / Kurulum kodu' },
+        { keys: 'Q / Esc', desc: 'Çıkış yap' },
+      ],
+    },
+    analyzing: { name: 'ANALİZ', hints: [{ keys: 'Ctrl+C', desc: 'İşlemi iptal et' }] },
+    generating: { name: 'ÜRETİM', hints: [{ keys: 'Ctrl+C', desc: 'İşlemi iptal et' }] },
+    error: { name: 'HATA', hints: [{ keys: 'Ctrl+C', desc: 'Çıkış yap' }] },
+  };
 
   const runAnalysis = async (ideaText: string) => {
     setIdea(ideaText);
@@ -115,7 +172,13 @@ export const App: React.FC<AppProps> = ({
 
   return (
     <Box flexDirection="column" padding={1} gap={1}>
-      <Header phase={stepToPhase(step)} provider={provider} />
+      <Header phase={stepToPhase(step)} provider={provider} modeTag="MODE::WIZARD" />
+      {showGuide && (
+        <CommandGuidePanel
+          stageName={stageGuideMap[step].name}
+          stageHints={stageGuideMap[step].hints}
+        />
+      )}
 
       {step === 'idea' && (
         <IdeaStep initialIdea={idea} onSubmit={(val) => void runAnalysis(val)} />

@@ -11,7 +11,7 @@ RULES:
 2. Provide 2 to 3 high-impact clarifying questions with 2-4 concrete options each.
 3. Provide 10 to 16 curated suggestions across categories: "platform", "language", "framework", "database", "library", "service", "feature".
 4. Give 2-3 competing alternatives where helpful (e.g. Next.js vs Astro, Prisma vs Drizzle ORM, Supabase vs PostgreSQL) and set "recommended": true ONLY for the primary cohesive default stack.
-5. For every library/framework/ORM/service, provide the EXACT, REAL, currently maintained "npm" package name and/or GitHub "repo" ("owner/name"). NEVER invent or guess non-existent packages — our runtime verifies every package against npm and GitHub APIs and strips invalid ones.
+5. For every library/framework/ORM/service, provide the EXACT, REAL, currently maintained "npm" package name and/or GitHub "repo" ("owner/name"). Recommend MODULAR piece-by-piece building blocks by layer (UI/Design components like shadcn-ui/ui or motion, Data/Table/Charts like TanStack/table or recharts, Auth like better-auth, ORM like drizzle-orm) — NEVER recommend cloning a monolithic full-app repo. NEVER invent packages — our runtime verifies every package against npm and GitHub APIs.
 6. Return ONLY valid JSON (no markdown fences, no commentary).
 
 JSON SCHEMA:
@@ -65,7 +65,7 @@ ${toolHints[req.targetTool]}
 MANDATORY SECTIONS IN THE OUTPUT MARKDOWN:
 1. Role & Mission
 2. Project Overview & Clarified Requirements
-3. Approved & Verified Tech Stack (explicitly list every selected package with its exact npm name and version if provided; forbid unapproved libraries)
+3. Approved & Verified Modular Building Blocks (explicitly map EACH selected library/GitHub repo to its exact architectural layer — e.g. UI/Design layer, Data/Charts/ORM layer, Auth/Service layer — and instruct the AI to use those exact repos instead of reinventing components from scratch; forbid unapproved libraries)
 4. Architecture & Folder Structure
 5. Data Model / Schema Design
 6. Core Features & Acceptance Criteria
@@ -125,7 +125,7 @@ Return STRICT JSON (no markdown fences) matching this exact array schema:
   ]
 }
 
-CRITICAL: Every stage prompt MUST include a "Handoff Context" section instructing the AI how to ingest the previous stage's artifacts, and MUST strictly enforce the user's verified stack.`;
+CRITICAL: Every stage prompt MUST include a "Handoff Context" section instructing the AI how to ingest the previous stage's artifacts, MUST explicitly cite the exact verified GitHub repository URLs (https://github.com/...) for the relevant layer (e.g. UI repos in Stage 2, Data/ORM/Auth repos in Stage 3), and MUST strictly enforce the user's verified stack.`;
 }
 
 export function serializeGenerateContext(req: GenerateRequest): string {
@@ -138,9 +138,9 @@ export function serializeGenerateContext(req: GenerateRequest): string {
       const details: string[] = [`[${s.category}] ${s.name}`];
       if (s.npm) details.push(`npm: ${s.npm}`);
       if (s.meta?.npmVersion) details.push(`v${s.meta.npmVersion}`);
-      if (s.repo) details.push(`github: ${s.repo}`);
+      if (s.repo) details.push(`github: https://github.com/${s.repo}`);
       if (s.meta?.githubStars) details.push(`stars: ${s.meta.githubStars}`);
-      details.push(`reason: ${s.reason}`);
+      details.push(`role/reason: ${s.reason}`);
       return `- ${details.join(' | ')}`;
     })
     .join('\n');

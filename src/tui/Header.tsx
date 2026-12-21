@@ -11,8 +11,8 @@ interface HeaderProps {
 }
 
 const PROVIDER_BADGE: Record<ProviderType, { label: string; color: string }> = {
-  gemini: { label: '⚡ ONLINE :: GEMINI AI', color: 'greenBright' },
-  ollama: { label: '⚡ LOCAL :: OLLAMA AI', color: 'magentaBright' },
+  gemini: { label: '● ONLINE :: GEMINI AI', color: 'greenBright' },
+  ollama: { label: '● LOCAL :: OLLAMA AI', color: 'magentaBright' },
   demo: { label: '◌ SANDBOX :: DEMO MODU', color: 'yellowBright' },
 };
 
@@ -84,7 +84,7 @@ export const Header: React.FC<HeaderProps> = ({
           {SHIMMER_RAIL[pulse]}
         </Text>
         <Text color="cyan" dimColor>
-          NET::NPM+GH // VOICE::WHISPER
+          [Ctrl+K] KOMUT REHBERİ // [Ctrl+R] SES
         </Text>
       </Box>
 

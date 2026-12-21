@@ -11,7 +11,7 @@ import {
   type ResumeTask,
 } from '../core/resume.js';
 import type { GeneratedOutput, OutputLang, ProviderType } from '../core/schema.js';
-import { CyberHudBar, SectionBanner } from './CyberTheme.js';
+import { CommandGuidePanel, CyberHudBar, SectionBanner } from './CyberTheme.js';
 import { Header } from './Header.js';
 import { LoadingView } from './LoadingView.js';
 import { ResultStep } from './ResultStep.js';
@@ -43,6 +43,13 @@ export const ResumeApp: React.FC<ResumeAppProps> = ({ cwd, provider, config }) =
   const [outputLang, setOutputLang] = useState<OutputLang>(config.defaultLang ?? 'en');
   const [output, setOutput] = useState<GeneratedOutput | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
+
+  useInput((input, key) => {
+    if (key.ctrl && input.toLowerCase() === 'k') {
+      setShowGuide((g) => !g);
+    }
+  });
 
   useEffect(() => {
     const run = async () => {
@@ -140,6 +147,26 @@ export const ResumeApp: React.FC<ResumeAppProps> = ({ cwd, provider, config }) =
         provider={provider}
         modeTag="MODE::RESUME"
       />
+      {showGuide && (
+        <CommandGuidePanel
+          stageName={step === 'result' ? 'DEVAM SONUCU' : 'PROJE DEVAM'}
+          stageHints={
+            step === 'result'
+              ? [
+                  { keys: 'R', desc: 'Sohbetle devam promptunu revize et' },
+                  { keys: 'S / C', desc: 'RESUME_PROMPT.md kaydet / Kopyala' },
+                  { keys: '↑ / ↓', desc: 'Metni kaydır' },
+                  { keys: 'Q / Esc', desc: 'Çıkış' },
+                ]
+              : [
+                  { keys: '↑ / ↓', desc: 'Sıradaki adımlarda gezin' },
+                  { keys: 'Space', desc: 'Görevi seç / kaldır' },
+                  { keys: 'E', desc: 'Kendi ekstra hedefini yaz' },
+                  { keys: 'L / Enter', desc: 'Dil seç / Devam promptu üret' },
+                ]
+          }
+        />
+      )}
 
       {step === 'scanning' && (
         <LoadingView

@@ -86,8 +86,10 @@ npx github:Emiryorukks1/promptforge --demo
 ## 💻 Kullanım ve Komutlar
 
 ```bash
-pf                                # Etkileşimli TUI sihirbazını başlatır
-pf "kuaför randevu uygulaması"    # Fikirle doğrudan analiz başlatır
+pf                                # Sınırsız AI Mimar Sohbeti + sağda canlı Komut Rehberi
+pf wizard                         # Hızlı 4 adımlı sihirbaz
+pf commands                       # Tüm terminal ve sohbet komutlarını tek ekranda listeler
+pf "kuaför randevu uygulaması"    # Fikirle doğrudan hızlı analizi başlatır
 pf --voice                        # Çevrimdışı Whisper Small ile sesli komut / sesli fikir girişi
 pf voice setup                    # Çevrimdışı Whisper Small modelini önceden indirir
 pf hotkey start                   # Her yerden Ctrl+Alt+P ile sesli PromptForge açar (Windows)

@@ -79,6 +79,8 @@ export function saveConfig(partial: Partial<PromptForgeConfig>): PromptForgeConf
   return next;
 }
 
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
 export function loadEffectiveConfig(cwd: string = process.cwd()): PromptForgeConfig {
   const saved = loadSavedConfig();
   const dotEnv = {
@@ -91,9 +93,12 @@ export function loadEffectiveConfig(cwd: string = process.cwd()): PromptForgeCon
     return v && v.trim().length > 0 ? v.trim() : undefined;
   };
 
+  // Auto-upgrade legacy deprecated default if saved in old config
+  const rawSavedModel = saved.geminiModel === 'gemini-2.5-flash' ? undefined : saved.geminiModel;
+
   return {
     geminiApiKey: envVal('GEMINI_API_KEY') ?? saved.geminiApiKey,
-    geminiModel: envVal('GEMINI_MODEL') ?? saved.geminiModel ?? 'gemini-2.5-flash',
+    geminiModel: envVal('GEMINI_MODEL') ?? rawSavedModel ?? DEFAULT_GEMINI_MODEL,
     ollamaHost: envVal('OLLAMA_HOST') ?? saved.ollamaHost ?? 'http://localhost:11434',
     ollamaModel: envVal('OLLAMA_MODEL') ?? saved.ollamaModel,
     githubToken: envVal('GITHUB_TOKEN') ?? saved.githubToken,
